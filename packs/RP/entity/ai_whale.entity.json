@@ -16,7 +16,9 @@
         "idle": "animation.ai_whale.idle",
         "walk": "animation.ai_whale.walk",
         "place": "animation.ai_whale.place",
-        "hurt": "animation.ai_whale.hurt"
+        "hurt": "animation.ai_whale.hurt",
+        "sit": "animation.ai_whale.sit",
+        "poke": "animation.ai_whale.poke"
       },
       "scripts": {
         "scale": "0.7",
@@ -27,6 +29,12 @@
           },
           {
             "place": "query.property('ai:building') == 1.0 && query.property('ai:moving') == 0.0"
+          },
+          {
+            "sit": "query.property('ai:sitting') == 1.0"
+          },
+          {
+            "poke": "query.property('ai:poke') == 1.0"
           },
           {
             "hurt": "query.property('ai:hurt') == 1.0"

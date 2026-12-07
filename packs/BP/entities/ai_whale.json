@@ -21,6 +21,16 @@
           "type": "bool",
           "default": false,
           "client_sync": true
+        },
+        "ai:sitting": {
+          "type": "bool",
+          "default": false,
+          "client_sync": true
+        },
+        "ai:poke": {
+          "type": "bool",
+          "default": false,
+          "client_sync": true
         }
       }
     },
