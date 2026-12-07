@@ -1,10 +1,10 @@
 import { ItemStack, EntityComponentTypes, Player, system, world, type Vector3 } from "@minecraft/server";
-import { planGather, type GatherPlan } from "./plan";
-import { findTargets, stillThere, type Target } from "./world";
+import { dropFor, planGather, type GatherPlan } from "./plan";
+import { blockersTo, findTargets, stillThere, type Target } from "./world";
 import { entityOf } from "../companion/companion";
 
-const MINE_TICKS: Record<string, number> = { log: 14, stone: 20, dirt: 8, sand: 8 };
-const SOUND: Record<string, string> = { log: "dig.wood", stone: "dig.stone", dirt: "dig.gravel", sand: "dig.sand" };
+const MINE_TICKS: Record<string, number> = { log: 14, stone: 20, dirt: 8, sand: 8, dig: 12 };
+const SOUND: Record<string, string> = { log: "dig.wood", stone: "dig.stone", dirt: "dig.gravel", sand: "dig.sand", dig: "dig.gravel" };
 const GIVE_UP = 240;      // ticks per block before she skips it (stuck / unreachable)
 
 export interface GatherHooks {
@@ -64,6 +64,10 @@ export function startGather(p: Player, plan: GatherPlan, hooks: GatherHooks, don
     if (!stillThere(dim, cur)) { cur = undefined; return; }
     if (++waited > GIVE_UP) { cur = undefined; return; }
     if (!hooks.walk(p, cur.stand, cur.at)) return;
+    if (cur.kind !== "dig" && swing === 0) { // like a player: dig out whatever is in front of the block first
+      const [blocker] = blockersTo(dim, cur.stand, cur.at);
+      if (blocker) { queue.unshift(cur); cur = { at: blocker, stand: cur.stand, kind: "dig" }; waited = 0; return; }
+    }
     if (++swing < MINE_TICKS[cur.kind]) {
       if (swing % 5 === 0) dim.playSound(SOUND[cur.kind], cur.at);
       return;
@@ -71,8 +75,8 @@ export function startGather(p: Player, plan: GatherPlan, hooks: GatherHooks, don
     const b = dim.getBlock(cur.at);
     if (b) {
       dim.spawnParticle("minecraft:villager_happy", { x: cur.at.x + 0.5, y: cur.at.y + 0.8, z: cur.at.z + 0.5 });
-      b.setType("minecraft:air");
-      got[cur.kind]++;
+      if (cur.kind === "dig") { const d = dropFor(b.typeId); b.setType("minecraft:air"); if (d) give(p, d, 1); }
+      else { b.setType("minecraft:air"); got[cur.kind]++; }
       dim.playSound("random.pop", p.location);
     }
     cur = undefined;

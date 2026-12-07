@@ -1,8 +1,9 @@
 import type { Block, Dimension, Vector3 } from "@minecraft/server";
+import { isSoftBlock } from "../build/materials";
 import { isDirt, isLog, isSand, isStone } from "./plan";
 
-export type Kind = "log" | "stone" | "dirt" | "sand";
-const MATCH: Record<Kind, (id: string) => boolean> = { log: isLog, stone: isStone, dirt: isDirt, sand: isSand };
+export type Kind = "log" | "stone" | "dirt" | "sand" | "dig";
+const MATCH: Record<Kind, (id: string) => boolean> = { dig: (id) => id !== "minecraft:air" && !id.includes("bedrock"), log: isLog, stone: isStone, dirt: isDirt, sand: isSand };
 export interface Target { at: Vector3; stand: Vector3; kind: Kind }
 
 const R = 16, UP = 10, DOWN = 3;
@@ -33,7 +34,7 @@ export function findTargets(dim: Dimension, c: Vector3, kind: Kind, limit: numbe
       if (kind === "log") { if (!baseY.has(k)) baseY.set(k, y); else if (y - (baseY.get(k) as number) > 3) continue; }
       else if (!exposed(dim, b)) continue;
       const stand = standFor(dim, b);
-      if (stand) found.push({ at: { x, y, z }, stand, kind });
+      if (stand && pathClear(dim, c, stand)) found.push({ at: { x, y, z }, stand, kind });
     }
   }
   const d = (t: Target) => Math.hypot(t.at.x - c.x, t.at.z - c.z) + Math.abs(t.at.y - c.y) * 0.5;
@@ -49,4 +50,34 @@ function exposed(dim: Dimension, b: Block): boolean {
 export function stillThere(dim: Dimension, t: Target): boolean {
   const b = dim.getBlock(t.at);
   return !!b && MATCH[t.kind](b.typeId);
+}
+
+const isSolid = (b: Block | undefined) => !!b && !b.isAir && !b.isLiquid && !isSoftBlock(b.typeId);
+
+/** Can she walk the straight line from `a` to `b` without going through blocks (feet and head cells free)? Climbs at most 1 block per step. */
+export function pathClear(dim: Dimension, a: Vector3, b: Vector3): boolean {
+  const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) * 2));
+  let lastY = Math.floor(a.y);
+  for (let i = 1; i <= n; i++) {
+    const t = i / n, x = Math.floor(a.x + (b.x - a.x) * t), z = Math.floor(a.z + (b.z - a.z) * t);
+    let y = Math.floor(a.y + (b.y - a.y) * t);
+    if (Math.abs(y - lastY) > 1) y = lastY + Math.sign(y - lastY);
+    lastY = y;
+    if (isSolid(dim.getBlock({ x, y, z })) || isSolid(dim.getBlock({ x, y: y + 1, z }))) return false;
+  }
+  return true;
+}
+
+/** Solid blocks between her eyes (standing at `stand`) and the target block, nearest first: she has to dig these out first. */
+export function blockersTo(dim: Dimension, stand: Vector3, at: Vector3): Vector3[] {
+  const from = { x: stand.x, y: stand.y + 1.6, z: stand.z }, to = { x: at.x + 0.5, y: at.y + 0.5, z: at.z + 0.5 };
+  const n = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z) * 4), seen = new Set<string>(), out: Vector3[] = [];
+  for (let i = 1; i < n; i++) {
+    const t = i / n, c = { x: Math.floor(from.x + (to.x - from.x) * t), y: Math.floor(from.y + (to.y - from.y) * t), z: Math.floor(from.z + (to.z - from.z) * t) };
+    const k = `${c.x},${c.y},${c.z}`;
+    if (seen.has(k) || (c.x === at.x && c.y === at.y && c.z === at.z)) continue;
+    seen.add(k);
+    if (isSolid(dim.getBlock(c))) out.push(c);
+  }
+  return out;
 }

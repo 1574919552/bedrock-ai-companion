@@ -49,3 +49,11 @@ export const isStone = (id: string) => STONE.has(id);
 export const isDirt = (id: string) => id === "minecraft:dirt" || id === "minecraft:grass_block";
 export const isSand = (id: string) => id === "minecraft:sand";
 export const hasWork = (p: GatherPlan) => p.logs > 0 || p.stone > 0 || p.dirt > 0 || p.sand > 0;
+
+/** What breaking a block by hand puts in her pouch (null = nothing, e.g. leaves). Used for blocks that merely stand in the way. */
+export function dropFor(id: string): string | null {
+  if (id === "minecraft:grass_block" || id === "minecraft:dirt_with_roots" || id === "minecraft:podzol" || id === "minecraft:mycelium") return "minecraft:dirt";
+  if (id === "minecraft:stone") return "minecraft:cobblestone";
+  if (/leaves|glass|ice|bedrock|barrier|portal/.test(id)) return null;
+  return id;
+}
