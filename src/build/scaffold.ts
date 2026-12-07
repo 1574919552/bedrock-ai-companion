@@ -5,13 +5,25 @@ import { groundY } from "./terrain";
 
 /** A temporary dirt column the companion stands on, so she can reach higher layers like a real player. */
 export class Scaffold {
-  readonly base: number;      // y of the ground-level standing cell
-  private top: number;        // highest placed column cell
+  base = 0;                   // y of the ground-level standing cell
+  private top = 0;            // highest placed column cell
   private placed = 0;
 
-  constructor(private dim: Dimension, private p: Player, readonly x: number, readonly z: number, fallbackY: number, private free: boolean) {
-    this.base = groundY(dim, x, z, fallbackY + 3) ?? fallbackY;
-    this.top = this.base - 1;
+  constructor(private dim: Dimension, private p: Player, public x: number, public z: number, private fallbackY: number, private free: boolean) {
+    this.reset();
+  }
+
+  private reset() {
+    this.base = groundY(this.dim, this.x, this.z, this.fallbackY + 3) ?? this.fallbackY;
+    this.top = this.base - 1; this.placed = 0;
+  }
+
+  /** Move the column: remove the old one (blocks returned) and start a new one at (x, z). No-op if unchanged. */
+  moveTo(x: number, z: number): void {
+    if (x === this.x && z === this.z) return;
+    this.clear();
+    this.x = x; this.z = z;
+    this.reset();
   }
 
   /** Raise the column so that her feet are at feetY. False if she ran out of scaffold blocks. */
@@ -28,7 +40,7 @@ export class Scaffold {
   }
 
   /** Feet y she should stand at for a block at targetY (never below ground). */
-  feetFor(targetY: number): number { return Math.max(this.base, targetY); }
+  feetFor(targetY: number): number { return Math.max(this.base, targetY - 1); }
 
   /** Remove the column and give the blocks back. */
   clear(): void {

@@ -29,10 +29,15 @@ test("isSoftBlock: plants soft, ground hard", () => {
   for (const id of ["minecraft:grass_block", "minecraft:dirt", "minecraft:stone", "minecraft:sand", "minecraft:oak_log"]) assert.equal(isSoftBlock(id), false, id);
 });
 
-import { boundsOf, standSpot } from "../src/build/materials.ts";
-test("boundsOf and standSpot stand outside the footprint", () => {
+import { boundsOf, standCell } from "../src/build/materials.ts";
+test("boundsOf and standCell: always right outside, within reach", () => {
   const b = boundsOf([w(0, 0, 0, "a:b"), w(6, 5, 6, "a:b")]);
   assert.deepEqual(b, { minX: 0, maxX: 6, minZ: 0, maxZ: 6, maxY: 5 });
-  assert.deepEqual(standSpot(b, { x: -10, z: 3 }), { x: -2, z: 3 });
-  assert.deepEqual(standSpot(b, { x: 3, z: 20 }), { x: 3, z: 8 });
+  assert.deepEqual(standCell(b, { x: 1, z: 0 }), { x: 1, z: -1 });   // nearest side is z-min
+  assert.deepEqual(standCell(b, { x: 0, z: 5 }), { x: -1, z: 4 });   // x-min side, shifted along z in bands
+  for (let x = 0; x <= 6; x++) for (let z = 0; z <= 6; z++) {
+    const c = standCell(b, { x, z });
+    assert.ok(c.x < 0 || c.x > 6 || c.z < 0 || c.z > 6, `${x},${z} stand cell must be outside`);
+    assert.ok(Math.hypot(c.x - x, c.z - z) <= 4.5, `${x},${z} out of reach`);
+  }
 });

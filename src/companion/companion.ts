@@ -1,4 +1,4 @@
-import { Entity, Player, Vector3, system, world } from "@minecraft/server";
+import { Entity, EntityComponentTypes, EquipmentSlot, ItemStack, Player, Vector3, system, world } from "@minecraft/server";
 import { dbg, errStr, isDebug, setDebug } from "../util/debug";
 
 export const COMPANION_TYPE = "ai:whale";
@@ -30,12 +30,24 @@ export function sendTo(p: Player, loc: Vector3) {
   } catch (e) { dbg(p, `sendTo failed: ${errStr(e)}`); }
 }
 
+let held = "";
+/** Put the block she is placing in her main hand ("" = empty hand). Uses the mob equippable component (unverified for custom entities). */
+function hold(e: Entity, id: string) {
+  if (id === held) return;
+  held = id;
+  try {
+    const eq = e.getComponent(EntityComponentTypes.Equippable);
+    eq?.setEquipment(EquipmentSlot.Mainhand, id && id !== "minecraft:air" ? new ItemStack(id, 1) : undefined);
+  } catch { /* not supported: she just builds with an empty hand */ }
+}
+
 /** While building: stand at `stand` (outside the walls, on the scaffold) facing `target`, with the arm-swing animation on. */
-export function moveNear(p: Player, stand: Vector3, target: Vector3) {
+export function moveNear(p: Player, stand: Vector3, target: Vector3, holding = "") {
   const c = companions.get(p.id);
   if (!c?.entity.isValid) return;
   try {
     c.entity.setProperty("ai:building", true);
+    hold(c.entity, holding);
     if (dist(c.entity.location, stand) > 0.8) c.entity.teleport(stand, { dimension: p.dimension, facingLocation: target });
     else c.entity.teleport(c.entity.location, { dimension: p.dimension, facingLocation: target });
   } catch (e) { dbg(p, `moveNear failed: ${errStr(e)}`, "mv", 5); }
@@ -46,6 +58,7 @@ export function resumeAfterJob(p: Player) {
   const c = companions.get(p.id);
   if (!c?.entity.isValid) return;
   try { c.entity.setProperty("ai:building", false); } catch { /* ignore */ }
+  held = ""; hold(c.entity, "");
   const mode = c.resume ?? "follow";
   c.resume = undefined;
   applyMode(c, mode);

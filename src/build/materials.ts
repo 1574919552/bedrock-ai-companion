@@ -61,15 +61,18 @@ export function boundsOf(writes: BlockWrite[]): Bounds {
   return b;
 }
 
-/** Where the builder stands: 2 blocks outside the footprint, in the middle of the side facing `from` (all relative to the origin). */
-export function standSpot(b: Bounds, from: { x: number; z: number }): { x: number; z: number } {
-  const cx = Math.round((b.minX + b.maxX) / 2), cz = Math.round((b.minZ + b.maxZ) / 2);
+const BAND = 3; // she shifts along the wall every BAND blocks instead of every block
+
+/** Where the builder stands for a target cell (relative to the origin): right outside the nearest side of the footprint,
+ *  shifted along the wall in bands of BAND blocks, so every target is within arm's reach (~4 blocks). */
+export function standCell(b: Bounds, t: { x: number; z: number }): { x: number; z: number } {
+  const band = (v: number, lo: number, hi: number) => Math.min(hi, lo + Math.floor((v - lo) / BAND) * BAND + 1);
   const sides = [
-    { d: b.minX - from.x, x: b.minX - 2, z: cz },
-    { d: from.x - b.maxX, x: b.maxX + 2, z: cz },
-    { d: b.minZ - from.z, x: cx, z: b.minZ - 2 },
-    { d: from.z - b.maxZ, x: cx, z: b.maxZ + 2 },
+    { d: t.x - b.minX, x: b.minX - 1, z: band(t.z, b.minZ, b.maxZ) },
+    { d: b.maxX - t.x, x: b.maxX + 1, z: band(t.z, b.minZ, b.maxZ) },
+    { d: t.z - b.minZ, x: band(t.x, b.minX, b.maxX), z: b.minZ - 1 },
+    { d: b.maxZ - t.z, x: band(t.x, b.minX, b.maxX), z: b.maxZ + 1 },
   ];
-  sides.sort((a, c) => c.d - a.d); // the side the player is farthest "outside" of
+  sides.sort((a, c) => a.d - c.d); // smallest distance to a side = nearest side
   return { x: sides[0].x, z: sides[0].z };
 }
