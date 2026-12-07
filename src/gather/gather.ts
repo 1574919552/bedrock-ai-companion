@@ -1,0 +1,104 @@
+import { ItemStack, EntityComponentTypes, Player, system, world, type Vector3 } from "@minecraft/server";
+import { planGather, type GatherPlan } from "./plan";
+import { findTargets, stillThere, type Target } from "./world";
+import { entityOf } from "../companion/companion";
+
+const MINE_TICKS: Record<string, number> = { log: 14, stone: 20, dirt: 8, sand: 8 };
+const SOUND: Record<string, string> = { log: "dig.wood", stone: "dig.stone", dirt: "dig.gravel", sand: "dig.sand" };
+const GIVE_UP = 240;      // ticks per block before she skips it (stuck / unreachable)
+
+export interface GatherHooks {
+  /** Walk to `stand` and face `target`; true once she is there. */
+  walk: (p: Player, stand: Vector3, target: Vector3) => boolean;
+  start?: (p: Player) => void;
+  end?: (p: Player) => void;
+}
+
+const jobs = new Map<string, { handle: number; stop: () => void }>();
+export const isGathering = (p: Player) => jobs.has(p.id);
+
+function give(p: Player, id: string, n: number) {
+  const c = p.getComponent(EntityComponentTypes.Inventory)?.container;
+  while (n > 0) {
+    const take = Math.min(64, n); n -= take;
+    const left = c?.addItem(new ItemStack(id, take));
+    if (left || !c) p.dimension.spawnItem(left ?? new ItemStack(id, take), p.location); // inventory full: drop at the owner's feet
+  }
+}
+
+/** Collect `plan.logs` wood and `plan.stone` stone near her, then put the results (planks counted as crafted) in the owner's inventory. */
+export function startGather(p: Player, plan: GatherPlan, hooks: GatherHooks, done: (ok: boolean) => void): void {
+  if (jobs.has(p.id)) return void p.sendMessage("§cShe is already gathering (ai:cancel to stop)");
+  const dim = p.dimension, e = entityOf(p);
+  const origin = e?.location ?? p.location;
+  const queue: Target[] = [
+    ...findTargets(dim, origin, "log", Math.max(plan.logs * 3, 0)).slice(0, plan.logs),
+    ...findTargets(dim, origin, "stone", plan.stone).slice(0, plan.stone),
+    ...findTargets(dim, origin, "dirt", plan.dirt).slice(0, plan.dirt),
+    ...findTargets(dim, origin, "sand", plan.sand).slice(0, plan.sand),
+  ];
+  const want = plan.logs + plan.stone + plan.dirt + plan.sand;
+  const cnt = (k: string) => queue.filter((t) => t.kind === k).length;
+  if (queue.length < want) p.sendMessage(`§eOnly found ${queue.length} of ${want} reachable blocks within 16 blocks (trees ${cnt("log")}/${plan.logs}, stone ${cnt("stone")}/${plan.stone}, dirt ${cnt("dirt")}/${plan.dirt}, sand ${cnt("sand")}/${plan.sand}).`);
+  if (queue.length === 0) { p.sendMessage("§cNothing to gather nearby. Put the materials in your inventory."); return done(false); }
+  hooks.start?.(p);
+  const got = { log: 0, stone: 0, dirt: 0, sand: 0 };
+  let cur: Target | undefined, swing = 0, waited = 0;
+  const finish = (ok: boolean) => {
+    system.clearRun(handle); jobs.delete(p.id);
+    const planks = got.log * 4;                       // "crafted" on the spot: 1 log -> 4 planks (any wood becomes oak planks)
+    const full = got.log >= plan.logs && got.stone >= plan.stone && got.dirt >= plan.dirt && got.sand >= plan.sand;
+    if (full) for (const [id, n] of plan.give) give(p, id, n);
+    else { if (planks) give(p, "minecraft:oak_planks", planks); if (got.stone) give(p, "minecraft:cobblestone", got.stone); if (got.dirt) give(p, "minecraft:dirt", got.dirt); if (got.sand) give(p, "minecraft:sand", got.sand); }
+    p.sendMessage(`§aGathered ${got.log} logs (${planks} planks) and ${got.stone} stone, ${got.dirt} dirt, ${got.sand} sand${full ? "" : " (not everything)"}.`);
+    hooks.end?.(p);
+    done(ok && full);
+  };
+  const handle = system.runInterval(() => {
+    if (!p.isValid) { system.clearRun(handle); jobs.delete(p.id); return; }
+    if (!cur) {
+      cur = queue.shift();
+      swing = 0; waited = 0;
+      if (!cur) return finish(true);
+    }
+    if (!stillThere(dim, cur)) { cur = undefined; return; }
+    if (++waited > GIVE_UP) { cur = undefined; return; }
+    if (!hooks.walk(p, cur.stand, cur.at)) return;
+    if (++swing < MINE_TICKS[cur.kind]) {
+      if (swing % 5 === 0) dim.playSound(SOUND[cur.kind], cur.at);
+      return;
+    }
+    const b = dim.getBlock(cur.at);
+    if (b) {
+      dim.spawnParticle("minecraft:villager_happy", { x: cur.at.x + 0.5, y: cur.at.y + 0.8, z: cur.at.z + 0.5 });
+      b.setType("minecraft:air");
+      got[cur.kind]++;
+      dim.playSound("random.pop", p.location);
+    }
+    cur = undefined;
+  }, 1);
+  jobs.set(p.id, { handle, stop: () => finish(false) });
+}
+
+export function cancelGather(p: Player): boolean {
+  const j = jobs.get(p.id);
+  if (!j) return false;
+  j.stop();
+  return true;
+}
+
+/** Test commands: /scriptevent ai:gather log|stone|dirt|sand [n] */
+export function registerGather(hooks: GatherHooks) {
+  system.afterEvents.scriptEventReceive.subscribe((ev) => {
+    const p = ev.sourceEntity;
+    if (!(p instanceof Player)) return;
+    if (ev.id === "ai:cancel") { cancelGather(p); return; }
+    if (ev.id !== "ai:gather") return;
+    const [what, num] = ev.message.trim().split(/\s+/), n = Math.max(1, Math.min(64, Number(num) || 4));
+    const ids: Record<string, string> = { log: "minecraft:oak_planks", stone: "minecraft:cobblestone", dirt: "minecraft:dirt", sand: "minecraft:sand" };
+    const id = ids[what] ?? ids.log;
+    const plan = planGather(new Map([[id, id === ids.log ? n * 4 : n]]));
+    startGather(p, plan, hooks, () => undefined);
+  });
+  world.afterEvents.playerLeave.subscribe((e) => { const j = jobs.get(e.playerId); if (j) { system.clearRun(j.handle); jobs.delete(e.playerId); } });
+}

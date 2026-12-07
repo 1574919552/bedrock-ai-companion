@@ -5,6 +5,7 @@ import { AIR, SCAFFOLD_BLOCK, boundsOf, buildOrderBySide, describe, missing, rou
 import { Scaffold } from "./scaffold";
 import { countItems, isCreative, takeOne } from "./inventory";
 import { fitOrigin, foundation } from "./terrain";
+import { hasWork, planGather, type GatherPlan } from "../gather/plan";
 
 const PER_TICK = 40;      // block writes per tick (undo only)
 const STEP_TICKS = 3;     // pause between two placed blocks (ticks)
@@ -40,9 +41,11 @@ export interface BuildHooks {
   /** Returns true once she is in place (the build waits for her). `snap` = hop there at once. */
   onStep?: (p: Player, stand: Vector3, target: Vector3, holding: string, snap?: boolean) => boolean;
   onEnd?: (p: Player) => void;
+  /** Gather missing materials, then call done(ok). When absent, missing materials just stop the build. */
+  gather?: (p: Player, plan: GatherPlan, done: (ok: boolean) => void) => void;
 }
 
-export function startBuild(p: Player, input: unknown, hooks: BuildHooks = {}): boolean {
+export function startBuild(p: Player, input: unknown, hooks: BuildHooks = {}, gathered = false): boolean {
   if (running.has(p.id)) { p.sendMessage("§cA build is already running (ai:cancel to stop)"); return false; }
   const r = validateBlueprint(input, (id) => BlockTypes.get(id) !== undefined);
   if (!r.ok) { p.sendMessage(`§cInvalid blueprint: ${r.error}`); return false; }
@@ -60,7 +63,16 @@ export function startBuild(p: Player, input: unknown, hooks: BuildHooks = {}): b
     const need = tally(writes);
     need.set(SCAFFOLD_BLOCK, (need.get(SCAFFOLD_BLOCK) ?? 0) + bounds.maxY + 3); // scaffold column, returned afterwards
     const lack = missing(need, countItems(p));
-    if (lack.size > 0) { p.sendMessage(`§cMissing materials: ${describe(lack)}\n§7Put them in your inventory (gathering by the companion is not implemented yet), or switch to creative.`); return false; }
+    if (lack.size > 0) {
+      const plan = planGather(lack);
+      if (gathered || !hooks.gather || !hasWork(plan) || plan.unsupported.size > 0) {
+        const hint = plan.unsupported.size > 0 ? `\n§7She cannot gather these herself: ${describe(plan.unsupported)}` : "";
+        p.sendMessage(`§cMissing materials: ${describe(lack)}${hint}\n§7Put them in your inventory, or switch to creative.`); return false;
+      }
+      p.sendMessage(`§eMissing ${describe(lack)}; she goes to gather it first.`);
+      hooks.gather(p, plan, (ok) => { if (ok && p.isValid) startBuild(p, input, hooks, true); else if (p.isValid) p.sendMessage("§cGathering did not finish; build not started."); });
+      return true;
+    }
   }
   const name = (input as Blueprint).name ?? "blueprint";
   const snaps: Snap[] = [];

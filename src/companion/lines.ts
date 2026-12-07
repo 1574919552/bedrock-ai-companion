@@ -1,5 +1,5 @@
 // Pure logic (no game imports): what the companion says. Unit-testable in plain Node.
-export type LineKind = "summon" | "follow" | "stay" | "poke" | "hurt" | "buildStart" | "buildEnd";
+export type LineKind = "summon" | "follow" | "stay" | "poke" | "hurt" | "buildStart" | "buildEnd" | "gatherStart";
 
 export const LINES: Record<LineKind, string[]> = {
   summon: ["我来啦！", "鲸鱼娘报到～"],
@@ -8,6 +8,7 @@ export const LINES: Record<LineKind, string[]> = {
   poke: ["呀！别戳啦～", "戳戳戳…有事吗？", "在想什么呢？", "嘿嘿，我在这儿哦。"],
   hurt: ["疼疼疼！", "喂，别打我啦！", "呜哇！"],
   buildStart: ["我开始搭啦！", "交给我吧！"],
+  gatherStart: ["材料不够，我去找找！", "等我砍点木头～"],
   buildEnd: ["收工～", "搭好啦，看看满不满意？"],
 };
 
