@@ -1,0 +1,33 @@
+# ROADMAP
+
+图例：[x] 完成　[ ] 待做　（✅实测 = 用户在游戏内验证过）
+
+## M0 骨架与调研
+- [x] 仓库、工具链（TS + esbuild）、类型检查/打包通过
+- [x] 调研：官方文档、参考项目与许可证（`research.md`）
+- [x] 需求澄清与决策（`decisions.md`）
+- [x] 项目管理文档（本套文档）
+
+## M1 离线阶段（单机，无 LLM）
+- [ ] Blueprint：schema、校验（方块白名单/黑名单、数量与尺寸上限）、展开、单测
+- [ ] Builder：限速放置、撤销栈（最近 3 次）、取消
+- [ ] 内置示例蓝图：house / tower
+- [ ] 伙伴：SimulatedPlayer 召唤/解散/跟随/待命，复制玩家皮肤
+- [ ] 伙伴建造联动：走到工地、朝向建造点
+- [ ] 指令表与 README 更新
+- [ ] ✅实测：spawnSimulatedPlayer、皮肤、建造、撤销（用户）
+
+## M2 预览与体验
+- [ ] 建造前轮廓预览（粒子/临时方块）
+- [ ] 伙伴状态显示（actionbar）、简单规则对话
+- [ ] 伙伴记忆（dynamicProperty）
+
+## M3 云端 LLM（本机 Node 桥接）
+- [ ] 验证单机 `/connect localhost:端口` WebSocket 可行（✅实测）
+- [ ] `tools/bridge`：Node WS 服务，接收 PlayerMessage，调用 LLM
+- [ ] LLM 输出 Blueprint/工具调用 JSON → 校验 → `/scriptevent` 下发
+- [ ] API key 仅在本机 .env，加入 .gitignore（已含）
+
+## M4 开源整理
+- [ ] 选定许可证、CONTRIBUTING、示例与演示 GIF
+- [ ] 评估自定义实体作为 SimulatedPlayer 的备选（若 gametest 被移除）
