@@ -32,3 +32,9 @@ test("dirt and sand are gathered directly", () => {
   assert.equal(p.give.get("minecraft:dirt"), 7);
   assert.equal(hasWork(p), true);
 });
+test("she only digs natural terrain out of the way", async () => {
+  const { diggable } = await import("../src/gather/plan.ts");
+  assert.ok(diggable("minecraft:dirt") && diggable("minecraft:stone") && diggable("minecraft:oak_leaves"));
+  assert.ok(!diggable("minecraft:oak_planks") && !diggable("minecraft:cobblestone") && !diggable("minecraft:glass") && !diggable("minecraft:oak_log"));
+  assert.ok(!isStone("minecraft:cobblestone"));
+});

@@ -5,6 +5,7 @@ import { AIR, SCAFFOLD_BLOCK, boundsOf, buildOrderBySide, describe, missing, rou
 import { Scaffold } from "./scaffold";
 import { countItems, isCreative, takeOne } from "./inventory";
 import { fitOrigin, foundation } from "./terrain";
+import { markBuilt } from "../gather/protect";
 import { hasWork, planGather, type GatherPlan } from "../gather/plan";
 
 const PER_TICK = 40;      // block writes per tick (undo only)
@@ -118,7 +119,7 @@ export function startBuild(p: Player, input: unknown, hooks: BuildHooks = {}, ga
       return finishJob(`§eOut of ${w.block.replace("minecraft:", "")}; stopped after ${i - 1} blocks.`);
     }
     snaps.push({ x: b.x, y: b.y, z: b.z, perm: b.permutation });
-    try { b.setPermutation(BlockPermutation.resolve(w.block)); dim.spawnParticle("minecraft:villager_happy", { x: at.x + 0.5, y: at.y + 0.8, z: at.z + 0.5 }); dim.playSound("dig.wood", at); } catch { /* ignore bad state */ }
+    try { b.setPermutation(BlockPermutation.resolve(w.block)); if (w.block !== AIR) markBuilt(b.x, b.y, b.z); dim.spawnParticle("minecraft:villager_happy", { x: at.x + 0.5, y: at.y + 0.8, z: at.z + 0.5 }); dim.playSound("dig.wood", at); } catch { /* ignore bad state */ }
     cool = STEP_TICKS - 1;
   }, 1);
   running.set(p.id, { dim, handle, snaps, cleanup });

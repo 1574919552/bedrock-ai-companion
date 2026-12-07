@@ -1,4 +1,5 @@
 import type { Block, Dimension, Vector3 } from "@minecraft/server";
+import { isProtected } from "./protect";
 import { isSoftBlock } from "../build/materials";
 import { isDirt, isLog, isSand, isStone } from "./plan";
 
@@ -25,16 +26,18 @@ export function findTargets(dim: Dimension, c: Vector3, kind: Kind, limit: numbe
   const match = MATCH[kind];
   const found: Target[] = [];
   const cx = Math.floor(c.x), cz = Math.floor(c.z), cy = Math.floor(c.y);
+  const naturalTree = new Map<string, boolean>();
   const baseY = new Map<string, number>();            // lowest log of each column, for trunk height limits
   for (let x = cx - R; x <= cx + R; x++) for (let z = cz - R; z <= cz + R; z++) {
     for (let y = cy - DOWN; y <= cy + UP; y++) {
       const b = dim.getBlock({ x, y, z });
-      if (!b || !match(b.typeId)) continue;
+      if (!b || !match(b.typeId) || isProtected(x, y, z)) continue;
       const k = `${x},${z}`;
-      if (kind === "log") { if (!baseY.has(k)) baseY.set(k, y); else if (y - (baseY.get(k) as number) > 3) continue; }
+      if (kind === "log") { if (!baseY.has(k)) { baseY.set(k, y); naturalTree.set(k, isTree(dim, x, y, z)); } else if (y - (baseY.get(k) as number) > 3) continue; }
       else if (!exposed(dim, b)) continue;
+      if (kind === "log" && !naturalTree.get(k)) continue;
       const stand = standFor(dim, b);
-      if (stand && pathClear(dim, c, stand)) found.push({ at: { x, y, z }, stand, kind });
+      if (stand) found.push({ at: { x, y, z }, stand, kind });
     }
   }
   const d = (t: Target) => Math.hypot(t.at.x - c.x, t.at.z - c.z) + Math.abs(t.at.y - c.y) * 0.5;
@@ -80,4 +83,13 @@ export function blockersTo(dim: Dimension, stand: Vector3, at: Vector3): Vector3
     if (isSolid(dim.getBlock(c))) out.push(c);
   }
   return out;
+}
+
+/** A trunk with leaves around its top is a tree; a log column without leaves is somebody's building. */
+function isTree(dim: Dimension, x: number, y: number, z: number): boolean {
+  let top = y;
+  while (top < y + 14 && isLog(dim.getBlock({ x, y: top + 1, z })?.typeId ?? "")) top++;
+  for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) for (let dy = -1; dy <= 1; dy++)
+    if (dim.getBlock({ x: x + dx, y: top + dy, z: z + dz })?.typeId.endsWith("_leaves")) return true;
+  return false;
 }

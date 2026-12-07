@@ -43,7 +43,7 @@ export function planGather(lack: Map<string, number>): GatherPlan {
 }
 
 export const isLog = (id: string) => /^minecraft:(?:oak|spruce|birch|jungle|acacia|dark_oak|mangrove|cherry)_log$/.test(id);
-const STONE = new Set(["minecraft:stone", "minecraft:cobblestone", "minecraft:andesite", "minecraft:diorite", "minecraft:granite"]);
+const STONE = new Set(["minecraft:stone", "minecraft:andesite", "minecraft:diorite", "minecraft:granite"]);
 /** Blocks that drop cobblestone-equivalent material for the build (stone family counts as 1 cobblestone each). */
 export const isStone = (id: string) => STONE.has(id);
 export const isDirt = (id: string) => id === "minecraft:dirt" || id === "minecraft:grass_block";
@@ -57,3 +57,6 @@ export function dropFor(id: string): string | null {
   if (/leaves|glass|ice|bedrock|barrier|portal/.test(id)) return null;
   return id;
 }
+
+/** Blocks she may dig out of the way (natural terrain only; never planks, glass, doors, cobblestone walls ...). */
+export const diggable = (id: string) => /^minecraft:(?:dirt|grass_block|coarse_dirt|podzol|sand|red_sand|gravel|clay|snow|snow_layer|stone|andesite|diorite|granite|sandstone|\w+_leaves|\w+_log|short_grass|tallgrass|fern|vine)$/.test(id);
