@@ -13,7 +13,7 @@ YSM「大肥鱼V1.1」，作者 你个人机CC，CC BY-NC-SA 4.0，署名见 `pa
 
 ## 行为（全部未实测）
 - 跟随：`minecraft:behavior.follow_owner`，召唤时用脚本 `tameable.tame(player)` 设主人；超过 32 格或跨维度脚本传送。
-- 右键伙伴切换跟随/待命。`ai:stay` / `ai:follow` 事件增删 follow 组件组。
+- 右键伙伴切换跟随/待命（v0.2.1 实测无反应；v0.2.2 给实体加了 minecraft:interact 组件，未验证）。`ai:stay` / `ai:follow` 事件增删 follow 组件组。
 - 建造时 `sendTo` 直接传送到工地并待命。
 - 无法打开伙伴背包等原版 UI。
 

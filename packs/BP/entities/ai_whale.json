@@ -18,21 +18,62 @@
       }
     },
     "events": {
-      "minecraft:entity_spawned": { "add": { "component_groups": ["ai:follow"] } },
-      "ai:follow": { "add": { "component_groups": ["ai:follow"] } },
-      "ai:stay": { "remove": { "component_groups": ["ai:follow"] } }
+      "minecraft:entity_spawned": {
+        "add": {
+          "component_groups": [
+            "ai:follow"
+          ]
+        }
+      },
+      "ai:follow": {
+        "add": {
+          "component_groups": [
+            "ai:follow"
+          ]
+        }
+      },
+      "ai:stay": {
+        "remove": {
+          "component_groups": [
+            "ai:follow"
+          ]
+        }
+      }
     },
     "components": {
-      "minecraft:type_family": { "family": ["ai_companion"] },
-      "minecraft:collision_box": { "width": 0.6, "height": 1.3 },
-      "minecraft:health": { "value": 20, "max": 20 },
-      "minecraft:damage_sensor": { "triggers": { "cause": "all", "deals_damage": "no" } },
+      "minecraft:type_family": {
+        "family": [
+          "ai_companion"
+        ]
+      },
+      "minecraft:collision_box": {
+        "width": 0.6,
+        "height": 1.3
+      },
+      "minecraft:health": {
+        "value": 20,
+        "max": 20
+      },
+      "minecraft:damage_sensor": {
+        "triggers": {
+          "cause": "all",
+          "deals_damage": "no"
+        }
+      },
       "minecraft:physics": {},
-      "minecraft:pushable": { "is_pushable": true, "is_pushable_by_piston": true },
+      "minecraft:pushable": {
+        "is_pushable": true,
+        "is_pushable_by_piston": true
+      },
       "minecraft:persistent": {},
       "minecraft:nameable": {},
-      "minecraft:tameable": { "probability": 1.0, "tame_items": "minecraft:bone" },
-      "minecraft:movement": { "value": 0.3 },
+      "minecraft:tameable": {
+        "probability": 1.0,
+        "tame_items": "minecraft:bone"
+      },
+      "minecraft:movement": {
+        "value": 0.3
+      },
       "minecraft:movement.basic": {},
       "minecraft:jump.static": {},
       "minecraft:navigation.walk": {
@@ -42,9 +83,30 @@
         "can_walk": true,
         "avoid_damage_blocks": true
       },
-      "minecraft:behavior.float": { "priority": 0 },
-      "minecraft:behavior.look_at_player": { "priority": 7, "look_distance": 8 },
-      "minecraft:behavior.random_look_around": { "priority": 8 }
+      "minecraft:behavior.float": {
+        "priority": 0
+      },
+      "minecraft:behavior.look_at_player": {
+        "priority": 7,
+        "look_distance": 8
+      },
+      "minecraft:behavior.random_look_around": {
+        "priority": 8
+      },
+      "minecraft:interact": {
+        "interactions": [
+          {
+            "on_interact": {
+              "filters": {
+                "test": "is_family",
+                "subject": "other",
+                "value": "player"
+              }
+            },
+            "interact_text": "Follow / Stay"
+          }
+        ]
+      }
     }
   }
 }
