@@ -29,7 +29,7 @@ export function originFor(p: Player): Vector3 {
   return { x: Math.floor(p.location.x) + dx * 3, y: Math.floor(p.location.y), z: Math.floor(p.location.z) + dz * 3 };
 }
 
-export function startBuild(p: Player, input: unknown, origin: Vector3 = originFor(p), onStart?: (o: Vector3) => void): boolean {
+export function startBuild(p: Player, input: unknown, origin: Vector3 = originFor(p), onStart?: (o: Vector3) => void, onEnd?: () => void): boolean {
   if (running.has(p.id)) { p.sendMessage("§cA build is already running (ai:cancel to stop)"); return false; }
   const r = validateBlueprint(input, (id) => BlockTypes.get(id) !== undefined);
   if (!r.ok) { p.sendMessage(`§cInvalid blueprint: ${r.error}`); return false; }
@@ -42,7 +42,7 @@ export function startBuild(p: Player, input: unknown, origin: Vector3 = originFo
     if (!b) return; // chunk not loaded
     snaps.push({ x: b.x, y: b.y, z: b.z, perm: b.permutation });
     try { b.setPermutation(BlockPermutation.resolve(w.block)); } catch { /* ignore bad state */ }
-  }, () => { finish(p, snaps); p.sendMessage(`§aDone: ${name}. ai:undo to revert.`); });
+  }, () => { finish(p, snaps); p.sendMessage(`§aDone: ${name}. ai:undo to revert.`); onEnd?.(); });
   running.set(p.id, { dim, handle, snaps });
   return true;
 }
@@ -55,12 +55,13 @@ function finish(p: Player, snaps: Snap[]) {
   undoStack.set(p.id, st);
 }
 
-export function cancelBuild(p: Player) {
+export function cancelBuild(p: Player, onEnd?: () => void) {
   const job = running.get(p.id);
   if (!job) return p.sendMessage("§eNo build running");
   system.clearRun(job.handle);
   finish(p, job.snaps);
   p.sendMessage("§eBuild cancelled (placed blocks can be undone with ai:undo)");
+  onEnd?.();
 }
 
 export function undoBuild(p: Player) {
@@ -73,7 +74,7 @@ export function undoBuild(p: Player) {
   }, () => p.sendMessage("§aUndone"));
 }
 
-export function registerBuilder(onBuildStart?: (p: Player, o: Vector3) => void) {
+export function registerBuilder(onBuildStart?: (p: Player, o: Vector3) => void, onBuildEnd?: (p: Player) => void) {
   system.afterEvents.scriptEventReceive.subscribe((ev) => {
     const p = ev.sourceEntity;
     if (!(p instanceof Player)) return;
@@ -82,13 +83,13 @@ export function registerBuilder(onBuildStart?: (p: Player, o: Vector3) => void) 
       if (msg.startsWith("{")) {
         let json: unknown;
         try { json = JSON.parse(msg); } catch { return void p.sendMessage("§cInvalid JSON"); }
-        startBuild(p, json, undefined, (o) => onBuildStart?.(p, o));
+        startBuild(p, json, undefined, (o) => onBuildStart?.(p, o), () => onBuildEnd?.(p));
       } else {
         const bp = SAMPLES[msg || "house"];
         if (!bp) return void p.sendMessage(`§cUnknown sample. Available: ${Object.keys(SAMPLES).join(", ")}`);
-        startBuild(p, bp, undefined, (o) => onBuildStart?.(p, o));
+        startBuild(p, bp, undefined, (o) => onBuildStart?.(p, o), () => onBuildEnd?.(p));
       }
-    } else if (ev.id === "ai:cancel") cancelBuild(p);
+    } else if (ev.id === "ai:cancel") cancelBuild(p, () => onBuildEnd?.(p));
     else if (ev.id === "ai:undo") undoBuild(p);
   });
   // Drop state for players who leave.

@@ -17,6 +17,7 @@ COM_MOJANG=/path/to/com.mojang npm run deploy:dev
 | `follow` / `stay` | 跟随 / 待命 |
 | `build [house\|tower\|{json}]` | 建造示例或自定义 Blueprint JSON（校验 + 限速） |
 | `cancel` / `undo` | 取消建造 / 撤销最近 3 次 |
+| `status` / `debug on\|off` | 查看伙伴状态 / 开关聊天栏调试输出 |
 
 实测步骤见 `docs/TESTING.md`。
 
