@@ -6,3 +6,4 @@ bedrock-server*/
 *.mcaddon
 *.mcpack
 .env
+!release/*.mcaddon

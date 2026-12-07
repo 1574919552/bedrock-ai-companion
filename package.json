@@ -9,7 +9,8 @@
     "build": "node scripts/build.mjs",
     "watch": "node scripts/build.mjs --watch",
     "deploy:dev": "node scripts/deploy-dev.mjs",
-    "test": "node --experimental-strip-types --no-warnings --test \"test/*.test.ts\""
+    "test": "node --experimental-strip-types --no-warnings --test \"test/*.test.ts\"",
+    "pack": "node scripts/pack.mjs"
   },
   "devDependencies": {
     "@minecraft/math": "2.4.1",
@@ -17,7 +18,9 @@
     "@minecraft/server-gametest": "^1.0.0-beta.1.26.66-stable",
     "@minecraft/server-ui": "2.3.0",
     "@minecraft/vanilla-data": "1.26.60",
+    "@types/adm-zip": "^0.5.8",
     "@types/node": "^22.0.0",
+    "adm-zip": "^0.6.1",
     "esbuild": "^0.28.2",
     "typescript": "^5.9.0"
   }

@@ -2,16 +2,18 @@
 
 > 以下功能**只做过类型检查/单测/打包，没有在游戏内跑过**。请按步骤实测并把结果反馈（哪步成功/失败、报错原文）。
 
-## 1. 部署
-在仓库根目录（需 Node 22）：
+## 1. 部署（最简单：双击导入，不用装任何东西）
+1. 浏览器登录 GitHub，打开 https://github.com/1574919552/bedrock-ai-companion/blob/main/release/ai_companion.mcaddon ，点右上角下载按钮（Download raw file）。
+2. 在 Windows 里**双击**下载到的 `ai_companion.mcaddon`，Minecraft 会自动打开并提示"导入成功"（行为包 + 资源包各一个）。
+3. 重新导入新版本时，直接再双击一次即可覆盖。
+
+<details><summary>开发者方式（改代码才需要）</summary>
+
 ```bash
 npm install
-npm run build
+npm run pack      # 重新生成 release/ai_companion.mcaddon
 ```
-PowerShell 设置 com.mojang 路径后部署（路径常见为 `%LocalAppData%\Packages\Microsoft.MinecraftUWP_8wekyb3d8bbwe\LocalState\games\com.mojang`）：
-```powershell
-$env:COM_MOJANG="$env:LocalAppData\Packages\Microsoft.MinecraftUWP_8wekyb3d8bbwe\LocalState\games\com.mojang"; npm run deploy:dev
-```
+</details>
 
 ## 2. 创建世界
 - 新建世界 → 行为包里启用 **AI Companion BP**，资源包启用 **AI Companion RP**
