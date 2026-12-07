@@ -20,17 +20,31 @@
 - BDS 的脚本能力可通过 `@minecraft/server-net` 连接外部 Web 服务，属 Beta APIs 实验功能 [官方：scriptingservers]
 - 脚本模块版本随 Minecraft 大版本递增，权威类型定义以 npm 包为准 [官方：scriptversioning]
 
-## 3. 现有项目（可参考，未审计）
+## 3. 现有项目（2026-12-07 核实：许可证/星数/最后提交来自 GitHub API；功能来自各自 README）
 
-| 项目 | 类型 | 备注 |
+### 最值得参考（Bedrock Script API）
+| 项目 | 许可证 | 最后提交 | 参考点 |
+|---|---|---|---|
+| [shofawi/Adaptation_AI_Players](https://github.com/shofawi/Adaptation_AI_Players) | **GPL-3.0** | 2026-11-30 | 用 `SimulatedPlayer` 做最多 6 个伙伴：跟随、护卫、协助砍树/挖矿、世界记忆；**单机/局域网可跑**，需 1.26.1+ 与 Beta APIs，Realms 不行。伙伴方案首选参考 |
+| [mozico-565/Minecraft-AI-Builder](https://github.com/mozico-565/Minecraft-AI-Builder) | **MIT** | 2026-10-01 | 建造方案首选参考：LLM 只能调用已注册、带 schema 校验的工具，不能执行原始命令；Blueprint 操作集（fill/walls/roof/mirror…）、撤销、预览、风险分级、每 tick 限量写入。分单机离线包与 BDS 联网包 |
+| [Alexsander532/Minecraft-Building-Portfolio](https://github.com/Alexsander532/Minecraft-Building-Portfolio) | 无 | 2026-11-19 | NPC 人格 + Node 后端调 OpenAI；**无许可证，只可看思路，不可复制代码** |
+
+### 其他参考
+| 项目 | 许可证 | 备注 |
 |---|---|---|
-| [inxomnyaa/PocketAI](https://github.com/inxomnyaa/pocketai) | PocketMine 插件 | A* 寻路参考；无建造 [社区] |
-| [torzodmc/mineflayer-for-bedrock](https://github.com/torzodmc/mineflayer-for-bedrock) | 外部机器人 | 基于 bedrock-protocol [社区] |
-| MineMind (CurseForge) | BDS 伙伴 Addon | 支持 OpenAI 兼容 API；**未见源码/许可证** |
-| Companion Addon / RB AI Players (CurseForge) | 伙伴 Addon | 跟随/战斗/采集；闭源性质待确认 |
-| AI Companion Fabric | Java 版 | 任务引擎 + Baritone 寻路，建造思路可借鉴；**Java 版，非基岩** |
+| [PrismarineJS/bedrock-protocol](https://github.com/PrismarineJS/bedrock-protocol) | MIT | 外部机器人路线的协议库，持续维护 |
+| [mindcraft-bots/mindcraft](https://github.com/mindcraft-bots/mindcraft) | MIT | **Java 版**，LLM + Mineflayer 伙伴，6k star，提示词与任务设计可借鉴 |
+| [MineDojo/Voyager](https://github.com/MineDojo/Voyager) | MIT | **Java 版**，技能库/自动课程思想；最后提交 2024-04，已不活跃 |
+| [Mojang/bedrock-samples](https://github.com/Mojang/bedrock-samples) | NOASSERTION（Mojang 自有条款） | 官方原版实体/行为 JSON，做自定义实体时对照；使用前读其 LICENSE |
+| [Mojang/minecraft-scripting-libraries](https://github.com/Mojang/minecraft-scripting-libraries) | MIT | 官方脚本库 |
+| [Bedrock-OSS/bedrock-wiki](https://github.com/Bedrock-OSS/bedrock-wiki) / wiki.bedrock.dev | 无（站点内容） | 社区最全教程（含 script-net 页） |
+| [inxomnyaa/PocketAI](https://github.com/inxomnyaa/pocketai) | GPL-3.0 | **已归档**（2019），PHP，仅 A* 思路 |
 
-⚠️ CurseForge 条目来自搜索结果摘要，我没有逐一打开核对许可证，复用代码前必须检查。
+### 不建议依赖
+mineflayer-for-bedrock、MrMirhan/minecraft-mcp-server 在 GitHub 搜索中未检索到元数据，**状态未验证**；deepsurapuri/minecarft、parisid/minecraft-ai-architect、raydendejesus/minecraft-ai 等为 0 星个人项目，质量未审计；MineMind / Companion Addon / RB AI Players 为 CurseForge 条目，未找到源码仓库。
+
+### 许可证提醒
+Adaptation_AI_Players 是 **GPL-3.0**：把它的代码拷进本仓库，本仓库就必须以 GPLv3 发布。只借鉴思路/架构则无此约束。MIT 项目可复用，但需保留版权声明。
 
 ## 4. 未验证 / 待办
 
