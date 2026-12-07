@@ -7,5 +7,5 @@ import { registerBuilder } from "./build/builder";
 system.run(() => {
   registerCompanion();
   registerBuilder((player, origin) => sendTo(player, { x: origin.x + 1, y: origin.y, z: origin.z - 2 }), resumeAfterJob);
-  world.sendMessage("§7[AI Companion] loaded. Try /scriptevent ai:summon");
+  world.sendMessage(`§7[AI Companion] v0.1.1 build ${__BUILD__} loaded. Try /scriptevent ai:summon`);
 });

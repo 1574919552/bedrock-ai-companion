@@ -4,10 +4,26 @@
     "name": "AI Companion RP",
     "description": "Resources for AI companion",
     "uuid": "a7c3d2e1-9b84-4c6f-a1d5-3e8f2b6c9d04",
-    "version": [0, 1, 0],
-    "min_engine_version": [1, 21, 0]
+    "version": [
+      0,
+      1,
+      1
+    ],
+    "min_engine_version": [
+      1,
+      21,
+      0
+    ]
   },
   "modules": [
-    { "type": "resources", "uuid": "e92b5c18-4d7a-4b3e-9f06-1c8a3d5e7f05", "version": [0, 1, 0] }
+    {
+      "type": "resources",
+      "uuid": "e92b5c18-4d7a-4b3e-9f06-1c8a3d5e7f05",
+      "version": [
+        0,
+        1,
+        1
+      ]
+    }
   ]
 }

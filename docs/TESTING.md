@@ -23,6 +23,12 @@ npm run pack      # 重新生成 release/ai_companion.mcaddon
 ```
 </details>
 
+**确认加载的是新版**：进世界后聊天栏第一行应显示 `[AI Companion] v0.1.1 build <时间> loaded`。没有这行或版本不对 = 加载的是旧缓存：
+1. 把 `development_behavior_packs\ai_companion_BP` 和 `development_resource_packs\ai_companion_RP` **删掉再重新复制**；
+2. 同时检查 `behavior_packs\`、`resource_packs\` 里有没有之前双击导入的同名旧包，有就删；
+3. 在世界设置里**移除旧包再重新添加**（世界会记住包版本）；最稳妥是新建一个世界测试。
+**每次发新版我都会提高 manifest 版本号。**
+
 ## 2. 创建世界
 - 新建世界 → 行为包里启用 **AI Companion BP**，资源包启用 **AI Companion RP**
 - 实验性玩法：打开 **Beta APIs**（SimulatedPlayer 需要）；允许作弊（`/scriptevent` 需要）

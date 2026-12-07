@@ -7,6 +7,7 @@ const opts = {
   format: "esm",
   target: "es2022",
   sourcemap: true,
+  define: { __BUILD__: JSON.stringify(new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC') },
   // Provided by the game runtime, must NOT be bundled.
   external: ["@minecraft/server", "@minecraft/server-ui", "@minecraft/server-gametest", "@minecraft/server-net", "@minecraft/server-admin"],
 };
