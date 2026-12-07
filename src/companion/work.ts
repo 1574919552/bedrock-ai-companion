@@ -8,13 +8,20 @@ interface Goal { pos: Vector3; facing: Vector3; dim: Dimension; lastFacing?: str
 const goals = new Map<string, Goal>();   // entity id -> where she is walking to / standing while she works
 const holding = new Map<string, string>();
 const entities = new Map<string, Entity>();
+const stunned = new Map<string, number>(); // entity id -> tick when the hit stun ends
 let loop: number | undefined;
 
 const len = (a: Vector3, b: Vector3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 const key = (v: Vector3) => `${v.x.toFixed(1)},${v.y.toFixed(1)},${v.z.toFixed(1)}`;
 
 function tick() {
+  for (const [id, until] of stunned) {
+    if (system.currentTick < until) continue;
+    stunned.delete(id);
+    try { entities.get(id)?.setProperty("ai:hurt", false); } catch { /* ignore */ }
+  }
   for (const [id, g] of goals) {
+    if (stunned.has(id)) continue; // flinching: stand still until the hit stun is over
     const e = entities.get(id);
     if (e && !e.isValid) entities.delete(id);
     if (!e?.isValid) { goals.delete(id); continue; }
@@ -58,8 +65,18 @@ export function workAt(p: Player, e: Entity, stand: Vector3, target: Vector3, ho
   const g: Goal = { pos: stand, facing: target, dim: p.dimension };
   goals.set(e.id, g);
   if (snap) { e.teleport(stand, { dimension: g.dim, facingLocation: target }); return true; }
-  return len(e.location, stand) <= ARRIVED;
+  return !stunned.has(e.id) && len(e.location, stand) <= ARRIVED;
 }
+
+/** Hit stun: she flinches (hurt animation, knockback comes from the damage sensor) and pauses her work for `ticks`. */
+export function stun(e: Entity, ticks = 12) {
+  loop ??= system.runInterval(tick, 1);
+  entities.set(e.id, e);
+  stunned.set(e.id, system.currentTick + ticks);
+  try { e.setProperty("ai:hurt", true); } catch { /* ignore */ }
+}
+
+export function isStunned(e: Entity): boolean { return stunned.has(e.id); }
 
 export function endWork(p: Player, e: Entity) {
   goals.delete(e.id); entities.delete(e.id);

@@ -15,7 +15,8 @@
       "animations": {
         "idle": "animation.ai_whale.idle",
         "walk": "animation.ai_whale.walk",
-        "place": "animation.ai_whale.place"
+        "place": "animation.ai_whale.place",
+        "hurt": "animation.ai_whale.hurt"
       },
       "scripts": {
         "scale": "0.7",
@@ -26,6 +27,9 @@
           },
           {
             "place": "query.property('ai:building') == 1.0 && query.property('ai:moving') == 0.0"
+          },
+          {
+            "hurt": "query.property('ai:hurt') == 1.0"
           }
         ]
       },

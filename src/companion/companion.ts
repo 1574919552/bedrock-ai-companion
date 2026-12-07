@@ -1,5 +1,5 @@
 import { Entity, Player, Vector3, system, world } from "@minecraft/server";
-import { endWork, workAt } from "./work";
+import { endWork, stun, workAt } from "./work";
 import { dbg, errStr, isDebug, setDebug } from "../util/debug";
 
 export const COMPANION_TYPE = "ai:whale";
@@ -108,6 +108,11 @@ export function registerCompanion() {
     const c = companions.get(player.id);
     if (!c || c.entity.id !== target.id) return;
     setMode(player, c.mode === "follow" ? "stay" : "follow");
+  });
+
+  // Hit stun: a hit on the companion makes her flinch and pause for ~0.6 s (she takes no damage).
+  world.afterEvents.entityHitEntity.subscribe(({ hitEntity }) => {
+    for (const c of companions.values()) if (c.entity.isValid && c.entity.id === hitEntity.id) stun(c.entity);
   });
 
   // Fallback: the follow_owner behavior can lose the owner, so teleport when too far.
