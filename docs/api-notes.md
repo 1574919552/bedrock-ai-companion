@@ -20,3 +20,7 @@
 
 ## 参考实现的做法（只借鉴思路）
 - Minecraft-AI-Builder（MIT）：封闭工具注册表 + schema 校验；Blueprint 操作集 set_block/fill/floor/hollow_box/walls/roof/line/column/repeat/mirror/door/window；每 tick 限量写入（≤384）；撤销最近 3 次；上限 25000 方块 / 每轴 128
+
+## Windows 部署 [二手，来自微软文档/Mojira 搜索结果]
+- 游戏 1.21.120 起 Windows 从 UWP 迁到 GDK，com.mojang 路径：`%appdata%\Minecraft Bedrock\Users\Shared\games\com.mojang`（旧 UWP 路径不再适用）
+- GDK 版双击 `.mcaddon` 可能只启动游戏而不导入（Mojira MCPE-227874，已确认的 bug）→ 用手动复制到 `development_*_packs`

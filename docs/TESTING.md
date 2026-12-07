@@ -2,10 +2,18 @@
 
 > 以下功能**只做过类型检查/单测/打包，没有在游戏内跑过**。请按步骤实测并把结果反馈（哪步成功/失败、报错原文）。
 
-## 1. 部署（最简单：双击导入，不用装任何东西）
-1. 浏览器登录 GitHub，打开 https://github.com/1574919552/bedrock-ai-companion/blob/main/release/ai_companion.mcaddon ，点右上角下载按钮（Download raw file）。
-2. 在 Windows 里**双击**下载到的 `ai_companion.mcaddon`，Minecraft 会自动打开并提示"导入成功"（行为包 + 资源包各一个）。
-3. 重新导入新版本时，直接再双击一次即可覆盖。
+## 1. 部署
+先下载：浏览器登录 GitHub，打开 https://github.com/1574919552/bedrock-ai-companion/blob/main/release/ai_companion.mcaddon ，点右上角下载按钮（Download raw file）。
+
+**方法 A：双击导入**（先关闭游戏再双击；Windows 新版有已知 bug，可能没反应 → 用方法 B 或右键 → 打开方式 → Minecraft）
+
+**方法 B：手动复制（最稳，推荐）**
+1. 把 `ai_companion.mcaddon` 改名为 `ai_companion.zip`，右键 → 全部解压缩，得到 `ai_companion_BP` 和 `ai_companion_RP` 两个文件夹。
+2. 按 `Win+R`，粘贴下面这行回车，打开游戏数据目录：
+   `%appdata%\Minecraft Bedrock\Users\Shared\games\com.mojang`
+   （旧版 UWP 路径：`%localappdata%\Packages\Microsoft.MinecraftUWP_8wekyb3d8bbwe\LocalState\games\com.mojang`，游戏 1.21.120 之前用这个）
+3. `ai_companion_BP` 整个文件夹复制到 `development_behavior_packs\` 里；`ai_companion_RP` 复制到 `development_resource_packs\` 里（没有这两个文件夹就新建）。
+4. 重启游戏。之后更新版本：覆盖复制同名文件夹即可。
 
 <details><summary>开发者方式（改代码才需要）</summary>
 
