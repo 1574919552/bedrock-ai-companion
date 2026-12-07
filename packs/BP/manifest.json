@@ -6,7 +6,7 @@
     "uuid": "5b0e8a0e-6f43-4a5a-9d3e-0c1a7d3b1a01",
     "version": [
       0,
-      1,
+      2,
       2
     ],
     "min_engine_version": [
@@ -21,7 +21,7 @@
       "uuid": "8c2f6a52-1d0b-4e86-b5f4-2a9f6d3c7b02",
       "version": [
         0,
-        1,
+        2,
         2
       ]
     },
@@ -32,7 +32,7 @@
       "entry": "scripts/main.js",
       "version": [
         0,
-        1,
+        2,
         2
       ]
     }
@@ -41,10 +41,6 @@
     {
       "module_name": "@minecraft/server",
       "version": "2.0.0"
-    },
-    {
-      "module_name": "@minecraft/server-gametest",
-      "version": "1.0.0-beta"
     }
   ]
 }

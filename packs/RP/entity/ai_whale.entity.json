@@ -1,0 +1,21 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "ai:whale",
+      "materials": { "default": "entity_alphatest" },
+      "textures": { "default": "textures/entity/whale/ai_whale" },
+      "geometry": { "default": "geometry.ai_whale" },
+      "animations": {
+        "idle": "animation.ai_whale.idle",
+        "walk": "animation.ai_whale.walk"
+      },
+      "scripts": {
+        "scale": "0.7",
+        "animate": ["idle", { "walk": "query.modified_move_speed > 0.1" }]
+      },
+      "render_controllers": ["controller.render.ai_whale"],
+      "spawn_egg": { "base_color": "#3a7bd5", "overlay_color": "#ffffff" }
+    }
+  }
+}
