@@ -1,6 +1,6 @@
 # One-step deploy for Windows (GDK Bedrock): extracts release/ai_companion.mcaddon into development packs.
 # Usage (from repo root):  powershell -ExecutionPolicy Bypass -File scripts\deploy.ps1 [-Clean] [-Force]
-#   -Clean : also remove same-named old packs left in behavior_packs / resource_packs by double-click import
+#   -Clean : also remove old copies (same manifest UUID) left in behavior_packs / resource_packs by double-click import
 #   -Force : continue even if Minecraft is running (files may be locked)
 param([switch]$Clean, [switch]$Force)
 $ErrorActionPreference = "Stop"
@@ -44,8 +44,17 @@ try {
     Copy-Item -Recurse (Join-Path $x $pair[0]) $dst
     Write-Host "deployed $dst"
     if ($Clean) {
-      $stale = Join-Path (Join-Path $com $pair[2]) $pair[0]
-      if (Test-Path $stale) { Remove-Item -Recurse -Force $stale; Write-Host "removed stale $stale" }
+      # Imported packs get arbitrary folder names (e.g. "AICompanio(1)"), so match by header.uuid.
+      $uuid = (Get-Content -Raw -Encoding UTF8 (Join-Path $dst "manifest.json") | ConvertFrom-Json).header.uuid
+      $staleRoot = Join-Path $com $pair[2]
+      if (Test-Path $staleRoot) {
+        foreach ($d in Get-ChildItem -Directory $staleRoot) {
+          $mf = Join-Path $d.FullName "manifest.json"
+          if (-not (Test-Path $mf)) { continue }
+          try { $u = (Get-Content -Raw -Encoding UTF8 $mf | ConvertFrom-Json).header.uuid } catch { continue }
+          if ($u -eq $uuid) { Remove-Item -Recurse -Force $d.FullName; Write-Host "removed stale $($d.FullName)" }
+        }
+      }
     }
   }
 } finally {
