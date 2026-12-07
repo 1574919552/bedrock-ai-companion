@@ -3,6 +3,14 @@
 > 以下功能**只做过类型检查/单测/打包，没有在游戏内跑过**。请按步骤实测并把结果反馈（哪步成功/失败、报错原文）。
 
 ## 1. 部署
+**最省事（装过 Git 的话）**：仓库根目录 PowerShell 里依次运行（`git pull` 取最新，脚本自动删旧包、解压、复制到 `development_*_packs`；**脚本未在 Windows 上实测过**）：
+```powershell
+git pull
+powershell -ExecutionPolicy Bypass -File scripts\deploy.ps1
+```
+首次需 `git clone https://github.com/1574919552/bedrock-ai-companion.git`（私有仓库，会弹出 GitHub 登录）。
+
+以下是手动方式：
 先下载：浏览器登录 GitHub，打开 https://github.com/1574919552/bedrock-ai-companion/blob/main/release/ai_companion.mcaddon ，点右上角下载按钮（Download raw file）。
 
 **方法 A：双击导入**（先关闭游戏再双击；Windows 新版有已知 bug，可能没反应 → 用方法 B 或右键 → 打开方式 → Minecraft）
