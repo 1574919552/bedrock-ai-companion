@@ -1,5 +1,6 @@
 import { Entity, Player, system } from "@minecraft/server";
 import { pickLine, type LineKind } from "./lines";
+import { FACES, type Emote } from "./emotes";
 
 const lastSay = new Map<string, number>(); // player id -> tick of the last line (avoid chat spam)
 
@@ -25,4 +26,18 @@ export function poke(e: Entity) {
 
 export function setSitting(e: Entity, on: boolean) {
   try { e.setProperty("ai:sitting", on); } catch { /* ignore */ }
+}
+
+const faceTimers = new Map<string, number>();
+/** Show an expression for `ticks`, then go back to the neutral face. */
+export function emote(e: Entity, kind: Emote, ticks = 50) {
+  const set = (k: Emote) => {
+    const f = FACES[k];
+    try { e.setProperty("ai:mouth", f.mouth); e.setProperty("ai:blush", f.blush); e.setProperty("ai:shock", f.shock); } catch { /* ignore */ }
+  };
+  const old = faceTimers.get(e.id);
+  if (old !== undefined) system.clearRun(old);
+  set(kind);
+  if (kind === "neutral") return faceTimers.delete(e.id);
+  faceTimers.set(e.id, system.runTimeout(() => { faceTimers.delete(e.id); if (e.isValid) set("neutral"); }, ticks));
 }
