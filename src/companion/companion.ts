@@ -1,10 +1,11 @@
 import { Entity, Player, Vector3, system, world } from "@minecraft/server";
 import { endWork, stun, workAt } from "./work";
+import { poke, say, setSitting } from "./interact";
 import { dbg, errStr, isDebug, setDebug } from "../util/debug";
 
 export const COMPANION_TYPE = "ai:whale";
 type Mode = "follow" | "stay";
-interface Companion { entity: Entity; mode: Mode; resume?: Mode }
+interface Companion { entity: Entity; mode: Mode; resume?: Mode; stayAt?: number }
 
 const TELEPORT_AT = 32; // too far / other dimension -> teleport next to the owner
 const TICK = 20;
@@ -16,6 +17,7 @@ const fmt = (v: Vector3) => `${v.x.toFixed(0)},${v.y.toFixed(0)},${v.z.toFixed(0
 /** Apply a mode to the entity (the behavior pack toggles follow_owner via events). */
 function applyMode(c: Companion, mode: Mode) {
   c.mode = mode;
+  c.stayAt = mode === "stay" ? system.currentTick : undefined;
   c.entity.triggerEvent(mode === "follow" ? "ai:follow" : "ai:stay");
 }
 
@@ -63,7 +65,7 @@ function summon(p: Player) {
     const c: Companion = { entity, mode: "follow" };
     companions.set(p.id, c);
     applyMode(c, "follow");
-    p.sendMessage("§aCompanion summoned (following)");
+    say(p, "summon");
   } catch (e) {
     p.sendMessage(`§cCannot spawn companion: ${errStr(e)}\n§7Make sure the behavior and resource packs are both enabled.`);
   }
@@ -88,7 +90,7 @@ function setMode(p: Player, mode: Mode) {
   const c = companions.get(p.id);
   if (!c?.entity.isValid) return p.sendMessage("§eSummon a companion first: /scriptevent ai:summon");
   applyMode(c, mode);
-  p.sendMessage(mode === "follow" ? "§aCompanion follows you" : "§aCompanion stays");
+  say(p, mode);
 }
 
 export function registerCompanion() {
@@ -107,12 +109,18 @@ export function registerCompanion() {
   world.afterEvents.playerInteractWithEntity.subscribe(({ player, target }) => {
     const c = companions.get(player.id);
     if (!c || c.entity.id !== target.id) return;
-    setMode(player, c.mode === "follow" ? "stay" : "follow");
+    poke(c.entity);
+    if (player.isSneaking) say(player, "poke"); // sneak + right-click: only a poke
+    else setMode(player, c.mode === "follow" ? "stay" : "follow"); // right-click: toggle follow / stay
   });
 
   // Hit stun: a hit on the companion makes her flinch and pause for ~0.6 s (she takes no damage).
-  world.afterEvents.entityHitEntity.subscribe(({ hitEntity }) => {
-    for (const c of companions.values()) if (c.entity.isValid && c.entity.id === hitEntity.id) stun(c.entity);
+  world.afterEvents.entityHitEntity.subscribe(({ damagingEntity, hitEntity }) => {
+    for (const c of companions.values()) {
+      if (!c.entity.isValid || c.entity.id !== hitEntity.id) continue;
+      stun(c.entity);
+      if (damagingEntity instanceof Player) say(damagingEntity, "hurt");
+    }
   });
 
   // Fallback: the follow_owner behavior can lose the owner, so teleport when too far.
@@ -120,6 +128,8 @@ export function registerCompanion() {
     for (const [ownerId, c] of companions) {
       if (!c.entity.isValid) { companions.delete(ownerId); continue; }
       try { c.entity.getComponent("minecraft:health")?.resetToMaxValue(); } catch { /* ignore */ } // invulnerable: also refill health as a safety net
+      // She sits down after a few seconds of waiting (not while a build job has her on "stay").
+      setSitting(c.entity, c.mode === "stay" && !c.resume && c.stayAt !== undefined && system.currentTick - c.stayAt > 60);
       const owner = world.getAllPlayers().find((pl) => pl.id === ownerId);
       if (!owner || c.mode !== "follow") continue;
       const far = c.entity.dimension.id !== owner.dimension.id || dist(c.entity.location, owner.location) > TELEPORT_AT;
