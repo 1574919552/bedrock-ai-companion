@@ -1,4 +1,5 @@
 import { Entity, Player, Vector3, system, world } from "@minecraft/server";
+import { endWork, stun, workAt } from "./work";
 import { dbg, errStr, isDebug, setDebug } from "../util/debug";
 
 export const COMPANION_TYPE = "ai:whale";
@@ -30,10 +31,19 @@ export function sendTo(p: Player, loc: Vector3) {
   } catch (e) { dbg(p, `sendTo failed: ${errStr(e)}`); }
 }
 
+/** While building: walk to `stand` (outside the walls, on the scaffold), face `target`, hold the block. True once she is in place. */
+export function moveNear(p: Player, stand: Vector3, target: Vector3, holding = "", snap = false): boolean {
+  const c = companions.get(p.id);
+  if (!c?.entity.isValid) return true; // no companion: do not block the build
+  try { return workAt(p, c.entity, stand, target, holding, snap); }
+  catch (e) { dbg(p, `moveNear failed: ${errStr(e)}`, "mv", 5); return true; }
+}
+
 /** Called when a job is over: go back to the mode the player had before (default follow). */
 export function resumeAfterJob(p: Player) {
   const c = companions.get(p.id);
   if (!c?.entity.isValid) return;
+  endWork(p, c.entity);
   const mode = c.resume ?? "follow";
   c.resume = undefined;
   applyMode(c, mode);
@@ -100,10 +110,16 @@ export function registerCompanion() {
     setMode(player, c.mode === "follow" ? "stay" : "follow");
   });
 
+  // Hit stun: a hit on the companion makes her flinch and pause for ~0.6 s (she takes no damage).
+  world.afterEvents.entityHitEntity.subscribe(({ hitEntity }) => {
+    for (const c of companions.values()) if (c.entity.isValid && c.entity.id === hitEntity.id) stun(c.entity);
+  });
+
   // Fallback: the follow_owner behavior can lose the owner, so teleport when too far.
   system.runInterval(() => {
     for (const [ownerId, c] of companions) {
       if (!c.entity.isValid) { companions.delete(ownerId); continue; }
+      try { c.entity.getComponent("minecraft:health")?.resetToMaxValue(); } catch { /* ignore */ } // invulnerable: also refill health as a safety net
       const owner = world.getAllPlayers().find((pl) => pl.id === ownerId);
       if (!owner || c.mode !== "follow") continue;
       const far = c.entity.dimension.id !== owner.dimension.id || dist(c.entity.location, owner.location) > TELEPORT_AT;

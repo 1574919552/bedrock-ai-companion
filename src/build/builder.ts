@@ -1,12 +1,17 @@
 import { system, world, BlockPermutation, BlockTypes, Player, Dimension, Vector3 } from "@minecraft/server";
 import { validateBlueprint, type Blueprint } from "./blueprint";
 import { SAMPLES } from "./samples";
+import { AIR, SCAFFOLD_BLOCK, boundsOf, buildOrderBySide, describe, missing, routeAround, standCell, tally, type Cell } from "./materials";
+import { Scaffold } from "./scaffold";
+import { countItems, isCreative, takeOne } from "./inventory";
+import { fitOrigin, foundation } from "./terrain";
 
-const PER_TICK = 40;      // block writes per tick (server stays responsive)
+const PER_TICK = 40;      // block writes per tick (undo only)
+const STEP_TICKS = 3;     // pause between two placed blocks (ticks)
 const UNDO_DEPTH = 3;
 
 interface Snap { x: number; y: number; z: number; perm: BlockPermutation }
-interface Job { dim: Dimension; handle: number; snaps: Snap[] }
+interface Job { dim: Dimension; handle: number; snaps: Snap[]; cleanup: () => void }
 
 const running = new Map<string, Job>();   // playerId -> active job
 const undoStack = new Map<string, Snap[][]>();
@@ -29,21 +34,82 @@ export function originFor(p: Player): Vector3 {
   return { x: Math.floor(p.location.x) + dx * 3, y: Math.floor(p.location.y), z: Math.floor(p.location.z) + dz * 3 };
 }
 
-export function startBuild(p: Player, input: unknown, origin: Vector3 = originFor(p), onStart?: (o: Vector3) => void, onEnd?: () => void): boolean {
+export interface BuildHooks {
+  onStart?: (p: Player, origin: Vector3) => void;
+  /** stand = where she should be (feet), target = block being placed. */
+  /** Returns true once she is in place (the build waits for her). `snap` = hop there at once. */
+  onStep?: (p: Player, stand: Vector3, target: Vector3, holding: string, snap?: boolean) => boolean;
+  onEnd?: (p: Player) => void;
+}
+
+export function startBuild(p: Player, input: unknown, hooks: BuildHooks = {}): boolean {
   if (running.has(p.id)) { p.sendMessage("§cA build is already running (ai:cancel to stop)"); return false; }
   const r = validateBlueprint(input, (id) => BlockTypes.get(id) !== undefined);
   if (!r.ok) { p.sendMessage(`§cInvalid blueprint: ${r.error}`); return false; }
+  const dim = p.dimension;
+  const fit = fitOrigin(dim, originFor(p));
+  if ("error" in fit) { p.sendMessage(`§cCannot build here: ${fit.error}`); return false; }
+  const origin = fit.origin;
+  const all = [...foundation(dim, origin, r.writes), ...r.writes];
+  const bounds = boundsOf(all);
+  const writes = buildOrderBySide(all, bounds);
+  const free = isCreative(p);
+  const first = standCell(bounds, writes[0]);
+  const scaffold = new Scaffold(dim, p, origin.x + first.x, origin.z + first.z, origin.y, free);
+  if (!free) {
+    const need = tally(writes);
+    need.set(SCAFFOLD_BLOCK, (need.get(SCAFFOLD_BLOCK) ?? 0) + bounds.maxY + 3); // scaffold column, returned afterwards
+    const lack = missing(need, countItems(p));
+    if (lack.size > 0) { p.sendMessage(`§cMissing materials: ${describe(lack)}\n§7Put them in your inventory (gathering by the companion is not implemented yet), or switch to creative.`); return false; }
+  }
   const name = (input as Blueprint).name ?? "blueprint";
-  const dim = p.dimension, snaps: Snap[] = [];
-  p.sendMessage(`§aBuilding ${name} (${r.writes.length} blocks)…`);
-  onStart?.(origin);
-  const handle = chunked(r.writes, (w) => {
-    const b = dim.getBlock({ x: origin.x + w.x, y: origin.y + w.y, z: origin.z + w.z });
-    if (!b) return; // chunk not loaded
+  const snaps: Snap[] = [];
+  p.sendMessage(`§aBuilding ${name} (${writes.length} blocks${free ? ", creative: free" : ""})…`);
+  hooks.onStart?.(p, origin);
+  const cleanup = () => scaffold.clear(); // cancel / leave: remove what is left at once (she cannot be hurt by the fall)
+  const finishJob = (msg: string) => { cleanup(); finish(p, snaps); p.sendMessage(msg); hooks.onEnd?.(p); };
+  const toWorld = (c: Cell, y: number): Vector3 => ({ x: origin.x + c.x + 0.5, y, z: origin.z + c.z + 0.5 });
+  let i = 0, cool = 0, curCell: Cell | undefined, route: Vector3[] = [];
+  const handle = system.runInterval(() => {
+    if (cool > 0) { cool--; return; }
+    const w = writes[i];
+    const climbDown = (target: Vector3, holdId: string) => { // one step down the column: remove the top block, hop down one
+      scaffold.lowerOne();
+      hooks.onStep?.(p, toWorld(curCell ?? { x: scaffold.x - origin.x, z: scaffold.z - origin.z }, scaffold.standY()), target, holdId, true);
+      cool = 3;
+    };
+    if (!w) {
+      if (scaffold.standY() > scaffold.base) return climbDown({ x: scaffold.x, y: scaffold.base, z: scaffold.z }, ""); // climb down before finishing
+      system.clearRun(handle); return finishJob(`§aDone: ${name}. ai:undo to revert.`);
+    }
+    const at = { x: origin.x + w.x, y: origin.y + w.y, z: origin.z + w.z };
+    const cell = standCell(bounds, w);
+    if (!curCell || cell.x !== curCell.x || cell.z !== curCell.z) { // next side: climb down, walk around the corner(s), start a new column
+      if (curCell && scaffold.standY() > scaffold.base) return climbDown(at, w.block); // climb down the old column first
+      const prev = curCell;
+      curCell = cell;
+      scaffold.moveTo(origin.x + cell.x, origin.z + cell.z);
+      route = [...(prev ? routeAround(bounds, prev, cell) : []), cell].map((c) => toWorld(c, scaffold.base));
+    }
+    if (route.length) { if (hooks.onStep?.(p, route[0], at, w.block) ?? true) route.shift(); return; }
+    if (scaffold.standY() < scaffold.feetFor(at.y)) { // climb one block up the column
+      if (!scaffold.raiseOne()) { system.clearRun(handle); return finishJob("§eOut of scaffold blocks (dirt); stopped."); }
+      hooks.onStep?.(p, toWorld(cell, scaffold.standY()), at, w.block, true);
+      cool = 2; return;
+    }
+    if (!(hooks.onStep?.(p, toWorld(cell, scaffold.standY()), at, w.block) ?? true)) return; // still walking / turning
+    i++;
+    const b = dim.getBlock(at);
+    if (!b) return; // chunk not loaded: skip
+    if (w.block !== AIR && !free && !takeOne(p, w.block)) {
+      system.clearRun(handle);
+      return finishJob(`§eOut of ${w.block.replace("minecraft:", "")}; stopped after ${i - 1} blocks.`);
+    }
     snaps.push({ x: b.x, y: b.y, z: b.z, perm: b.permutation });
-    try { b.setPermutation(BlockPermutation.resolve(w.block)); } catch { /* ignore bad state */ }
-  }, () => { finish(p, snaps); p.sendMessage(`§aDone: ${name}. ai:undo to revert.`); onEnd?.(); });
-  running.set(p.id, { dim, handle, snaps });
+    try { b.setPermutation(BlockPermutation.resolve(w.block)); dim.spawnParticle("minecraft:villager_happy", { x: at.x + 0.5, y: at.y + 0.8, z: at.z + 0.5 }); dim.playSound("dig.wood", at); } catch { /* ignore bad state */ }
+    cool = STEP_TICKS - 1;
+  }, 1);
+  running.set(p.id, { dim, handle, snaps, cleanup });
   return true;
 }
 
@@ -59,6 +125,7 @@ export function cancelBuild(p: Player, onEnd?: () => void) {
   const job = running.get(p.id);
   if (!job) return p.sendMessage("§eNo build running");
   system.clearRun(job.handle);
+  job.cleanup();
   finish(p, job.snaps);
   p.sendMessage("§eBuild cancelled (placed blocks can be undone with ai:undo)");
   onEnd?.();
@@ -74,7 +141,7 @@ export function undoBuild(p: Player) {
   }, () => p.sendMessage("§aUndone"));
 }
 
-export function registerBuilder(onBuildStart?: (p: Player, o: Vector3) => void, onBuildEnd?: (p: Player) => void) {
+export function registerBuilder(hooks: BuildHooks = {}) {
   system.afterEvents.scriptEventReceive.subscribe((ev) => {
     const p = ev.sourceEntity;
     if (!(p instanceof Player)) return;
@@ -83,19 +150,19 @@ export function registerBuilder(onBuildStart?: (p: Player, o: Vector3) => void, 
       if (msg.startsWith("{")) {
         let json: unknown;
         try { json = JSON.parse(msg); } catch { return void p.sendMessage("§cInvalid JSON"); }
-        startBuild(p, json, undefined, (o) => onBuildStart?.(p, o), () => onBuildEnd?.(p));
+        startBuild(p, json, hooks);
       } else {
         const bp = SAMPLES[msg || "house"];
         if (!bp) return void p.sendMessage(`§cUnknown sample. Available: ${Object.keys(SAMPLES).join(", ")}`);
-        startBuild(p, bp, undefined, (o) => onBuildStart?.(p, o), () => onBuildEnd?.(p));
+        startBuild(p, bp, hooks);
       }
-    } else if (ev.id === "ai:cancel") cancelBuild(p, () => onBuildEnd?.(p));
+    } else if (ev.id === "ai:cancel") cancelBuild(p, () => hooks.onEnd?.(p));
     else if (ev.id === "ai:undo") undoBuild(p);
   });
   // Drop state for players who leave.
   world.afterEvents.playerLeave.subscribe((e) => {
     const job = running.get(e.playerId);
-    if (job) system.clearRun(job.handle);
+    if (job) { system.clearRun(job.handle); job.cleanup(); }
     running.delete(e.playerId); undoStack.delete(e.playerId);
   });
 }
