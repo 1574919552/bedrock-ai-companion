@@ -1,42 +1,100 @@
-import { system, Player, Vector3, BlockPermutation } from "@minecraft/server";
+import { system, world, BlockPermutation, BlockTypes, Player, Dimension, Vector3 } from "@minecraft/server";
+import { validateBlueprint, type Blueprint } from "./blueprint";
+import { SAMPLES } from "./samples";
 
-/** A blueprint is a list of relative block placements. An LLM can emit this JSON; validate before running. */
-export interface Blueprint {
-  name: string;
-  blocks: { x: number; y: number; z: number; type: string }[];
-}
+const PER_TICK = 40;      // block writes per tick (server stays responsive)
+const UNDO_DEPTH = 3;
 
-const BLOCKS_PER_TICK = 20; // throttle so the server tick is not blocked
-const MAX_BLOCKS = 5000;    // safety cap
+interface Snap { x: number; y: number; z: number; perm: BlockPermutation }
+interface Job { dim: Dimension; handle: number; snaps: Snap[] }
 
-export function buildHouse(w = 5, h = 4, d = 5, type = "minecraft:oak_planks"): Blueprint {
-  const blocks: Blueprint["blocks"] = [];
-  for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) for (let z = 0; z < d; z++) {
-    const wall = x === 0 || x === w - 1 || z === 0 || z === d - 1 || y === 0 || y === h - 1;
-    if (wall) blocks.push({ x, y, z, type });
-  }
-  return { name: "house", blocks };
-}
+const running = new Map<string, Job>();   // playerId -> active job
+const undoStack = new Map<string, Snap[][]>();
 
-export function runBlueprint(player: Player, origin: Vector3, bp: Blueprint) {
-  if (bp.blocks.length > MAX_BLOCKS) return player.sendMessage("§cblueprint too large");
-  const dim = player.dimension;
+/** Process items a few per tick; returns the interval handle. */
+function chunked<T>(items: T[], fn: (t: T) => void, done: () => void): number {
   let i = 0;
   const handle = system.runInterval(() => {
-    for (let n = 0; n < BLOCKS_PER_TICK && i < bp.blocks.length; n++, i++) {
-      const b = bp.blocks[i];
-      const block = dim.getBlock({ x: origin.x + b.x, y: origin.y + b.y, z: origin.z + b.z });
-      try { block?.setPermutation(BlockPermutation.resolve(b.type)); } catch { /* unloaded chunk / bad id */ }
-    }
-    if (i >= bp.blocks.length) { system.clearRun(handle); player.sendMessage(`§aBuilt ${bp.name}`); }
+    for (let n = 0; n < PER_TICK && i < items.length; n++, i++) fn(items[i]);
+    if (i >= items.length) { system.clearRun(handle); done(); }
   }, 1);
+  return handle;
 }
 
-export function registerBuilder() {
+/** Build origin: 3 blocks in front of the player along the dominant horizontal view axis. */
+export function originFor(p: Player): Vector3 {
+  const d = p.getViewDirection();
+  const dx = Math.abs(d.x) > Math.abs(d.z) ? Math.sign(d.x) : 0;
+  const dz = dx === 0 ? Math.sign(d.z) || 1 : 0;
+  return { x: Math.floor(p.location.x) + dx * 3, y: Math.floor(p.location.y), z: Math.floor(p.location.z) + dz * 3 };
+}
+
+export function startBuild(p: Player, input: unknown, origin: Vector3 = originFor(p), onStart?: (o: Vector3) => void): boolean {
+  if (running.has(p.id)) { p.sendMessage("§cA build is already running (ai:cancel to stop)"); return false; }
+  const r = validateBlueprint(input, (id) => BlockTypes.get(id) !== undefined);
+  if (!r.ok) { p.sendMessage(`§cInvalid blueprint: ${r.error}`); return false; }
+  const name = (input as Blueprint).name ?? "blueprint";
+  const dim = p.dimension, snaps: Snap[] = [];
+  p.sendMessage(`§aBuilding ${name} (${r.writes.length} blocks)…`);
+  onStart?.(origin);
+  const handle = chunked(r.writes, (w) => {
+    const b = dim.getBlock({ x: origin.x + w.x, y: origin.y + w.y, z: origin.z + w.z });
+    if (!b) return; // chunk not loaded
+    snaps.push({ x: b.x, y: b.y, z: b.z, perm: b.permutation });
+    try { b.setPermutation(BlockPermutation.resolve(w.block)); } catch { /* ignore bad state */ }
+  }, () => { finish(p, snaps); p.sendMessage(`§aDone: ${name}. ai:undo to revert.`); });
+  running.set(p.id, { dim, handle, snaps });
+  return true;
+}
+
+function finish(p: Player, snaps: Snap[]) {
+  running.delete(p.id);
+  const st = undoStack.get(p.id) ?? [];
+  st.push(snaps);
+  while (st.length > UNDO_DEPTH) st.shift();
+  undoStack.set(p.id, st);
+}
+
+export function cancelBuild(p: Player) {
+  const job = running.get(p.id);
+  if (!job) return p.sendMessage("§eNo build running");
+  system.clearRun(job.handle);
+  finish(p, job.snaps);
+  p.sendMessage("§eBuild cancelled (placed blocks can be undone with ai:undo)");
+}
+
+export function undoBuild(p: Player) {
+  if (running.has(p.id)) return p.sendMessage("§cCancel the running build first");
+  const snaps = undoStack.get(p.id)?.pop();
+  if (!snaps) return p.sendMessage("§eNothing to undo");
+  const dim = p.dimension;
+  chunked([...snaps].reverse(), (s) => {
+    try { dim.getBlock(s)?.setPermutation(s.perm); } catch { /* ignore */ }
+  }, () => p.sendMessage("§aUndone"));
+}
+
+export function registerBuilder(onBuildStart?: (p: Player, o: Vector3) => void) {
   system.afterEvents.scriptEventReceive.subscribe((ev) => {
-    if (ev.id !== "ai:build" || !(ev.sourceEntity instanceof Player)) return;
     const p = ev.sourceEntity;
-    const o = { x: Math.floor(p.location.x) + 2, y: Math.floor(p.location.y), z: Math.floor(p.location.z) + 2 };
-    runBlueprint(p, o, buildHouse());
+    if (!(p instanceof Player)) return;
+    if (ev.id === "ai:build") {
+      const msg = ev.message.trim();
+      if (msg.startsWith("{")) {
+        let json: unknown;
+        try { json = JSON.parse(msg); } catch { return void p.sendMessage("§cInvalid JSON"); }
+        startBuild(p, json, undefined, (o) => onBuildStart?.(p, o));
+      } else {
+        const bp = SAMPLES[msg || "house"];
+        if (!bp) return void p.sendMessage(`§cUnknown sample. Available: ${Object.keys(SAMPLES).join(", ")}`);
+        startBuild(p, bp, undefined, (o) => onBuildStart?.(p, o));
+      }
+    } else if (ev.id === "ai:cancel") cancelBuild(p);
+    else if (ev.id === "ai:undo") undoBuild(p);
+  });
+  // Drop state for players who leave.
+  world.afterEvents.playerLeave.subscribe((e) => {
+    const job = running.get(e.playerId);
+    if (job) system.clearRun(job.handle);
+    running.delete(e.playerId); undoStack.delete(e.playerId);
   });
 }

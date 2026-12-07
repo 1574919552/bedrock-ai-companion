@@ -9,12 +9,12 @@
 - [x] 项目管理文档（本套文档）
 
 ## M1 离线阶段（单机，无 LLM）
-- [ ] Blueprint：schema、校验（方块白名单/黑名单、数量与尺寸上限）、展开、单测
-- [ ] Builder：限速放置、撤销栈（最近 3 次）、取消
-- [ ] 内置示例蓝图：house / tower
-- [ ] 伙伴：SimulatedPlayer 召唤/解散/跟随/待命，复制玩家皮肤
-- [ ] 伙伴建造联动：走到工地、朝向建造点
-- [ ] 指令表与 README 更新
+- [x] Blueprint：schema、校验（方块白名单/黑名单、数量与尺寸上限）、展开、单测
+- [x] Builder：限速放置、撤销栈（最近 3 次）、取消
+- [x] 内置示例蓝图：house / tower
+- [x] 伙伴：SimulatedPlayer 召唤/解散/跟随/待命，复制玩家皮肤
+- [x] 伙伴建造联动：走到工地、朝向建造点
+- [x] 指令表与 README 更新
 - [ ] ✅实测：spawnSimulatedPlayer、皮肤、建造、撤销（用户）
 
 ## M2 预览与体验

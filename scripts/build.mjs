@@ -8,7 +8,7 @@ const opts = {
   target: "es2022",
   sourcemap: true,
   // Provided by the game runtime, must NOT be bundled.
-  external: ["@minecraft/server", "@minecraft/server-ui", "@minecraft/server-net", "@minecraft/server-admin"],
+  external: ["@minecraft/server", "@minecraft/server-ui", "@minecraft/server-gametest", "@minecraft/server-net", "@minecraft/server-admin"],
 };
 if (process.argv.includes("--watch")) {
   const ctx = await context(opts);

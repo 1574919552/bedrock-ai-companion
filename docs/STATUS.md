@@ -3,20 +3,16 @@
 _最后更新：2026-12-07_
 
 ## 一句话现状
-骨架已推送（占位版伙伴=传送跟随的村民，建造=固定小屋）。**正在做 M1：改为 SimulatedPlayer 伙伴 + Blueprint 校验/撤销。** 所有代码仅通过类型检查与打包，**未在游戏内实测**。
+M1 阶段 1 **代码完成**：Blueprint 校验（6 单测通过）、限速建造 + 撤销/取消、SimulatedPlayer 伙伴（召唤/跟随/待命/解散/复制皮肤）、伙伴走向工地。仅通过类型检查+单测+打包，**未在游戏内实测**。
 
-## 进行中
-- M1 阶段 1（离线）：见 `docs/ROADMAP.md`。已装 `@minecraft/server-gametest@1.0.0-beta.1.26.66-stable` 类型包（未提交）。
-
-## 下一步（按顺序）
-1. 写 `src/build/blueprint.ts`（纯逻辑：schema、校验、展开）+ 单测
-2. 写 `src/build/builder.ts`（限速放置、撤销栈、取消）
-3. 写 `src/companion/companion.ts`（SimulatedPlayer：召唤/跟随/待命/解散）
-4. 更新 manifest（加 gametest 依赖）、README 指令表、本文件
-5. 让用户在 Windows 单机实测，按 `docs/decisions.md` 的"待实测清单"记录结果
+## 下一步
+1. **用户**按 `docs/TESTING.md` 在 Windows 单机实测，反馈结果（含内容日志报错）
+2. 按反馈修正：manifest 依赖版本、SimulatedPlayer 可用性、皮肤复制、导航行为
+3. 实测通过后进入 M2（预览、状态显示、记忆）；之后 M3 本机桥接接 LLM
 
 ## 阻塞 / 需要用户
 - 实测需用户本机操作；结果请用户反馈后更新 `docs/api-notes.md`。
+- `manifest.json` 依赖版本（server 2.0.0 + gametest 1.0.0-beta）是否与游戏版本匹配：**未验证**，实测报错时优先查这里。
 - 许可证待用户确认（建议 MIT）。
 
 ## 仓库
