@@ -28,3 +28,11 @@ test("isSoftBlock: plants soft, ground hard", () => {
   for (const id of ["minecraft:short_grass", "minecraft:oak_leaves", "minecraft:poppy", "minecraft:snow_layer"]) assert.equal(isSoftBlock(id), true, id);
   for (const id of ["minecraft:grass_block", "minecraft:dirt", "minecraft:stone", "minecraft:sand", "minecraft:oak_log"]) assert.equal(isSoftBlock(id), false, id);
 });
+
+import { boundsOf, standSpot } from "../src/build/materials.ts";
+test("boundsOf and standSpot stand outside the footprint", () => {
+  const b = boundsOf([w(0, 0, 0, "a:b"), w(6, 5, 6, "a:b")]);
+  assert.deepEqual(b, { minX: 0, maxX: 6, minZ: 0, maxZ: 6, maxY: 5 });
+  assert.deepEqual(standSpot(b, { x: -10, z: 3 }), { x: -2, z: 3 });
+  assert.deepEqual(standSpot(b, { x: 3, z: 20 }), { x: 3, z: 8 });
+});

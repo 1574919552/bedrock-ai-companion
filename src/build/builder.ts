@@ -1,7 +1,8 @@
 import { system, world, BlockPermutation, BlockTypes, Player, Dimension, Vector3 } from "@minecraft/server";
 import { validateBlueprint, type Blueprint } from "./blueprint";
 import { SAMPLES } from "./samples";
-import { AIR, buildOrder, describe, missing, tally } from "./materials";
+import { AIR, SCAFFOLD_BLOCK, boundsOf, buildOrder, describe, missing, standSpot, tally } from "./materials";
+import { Scaffold } from "./scaffold";
 import { countItems, isCreative, takeOne } from "./inventory";
 import { fitOrigin, foundation } from "./terrain";
 
@@ -11,7 +12,7 @@ const COMPANION_STEP = 6; // move the companion next to the work every N blocks
 const UNDO_DEPTH = 3;
 
 interface Snap { x: number; y: number; z: number; perm: BlockPermutation }
-interface Job { dim: Dimension; handle: number; snaps: Snap[] }
+interface Job { dim: Dimension; handle: number; snaps: Snap[]; cleanup: () => void }
 
 const running = new Map<string, Job>();   // playerId -> active job
 const undoStack = new Map<string, Snap[][]>();
@@ -36,7 +37,8 @@ export function originFor(p: Player): Vector3 {
 
 export interface BuildHooks {
   onStart?: (p: Player, origin: Vector3) => void;
-  onStep?: (p: Player, at: Vector3) => void;
+  /** stand = where she should be (feet), target = block being placed. */
+  onStep?: (p: Player, stand: Vector3, target: Vector3) => void;
   onEnd?: (p: Player) => void;
 }
 
@@ -50,21 +52,34 @@ export function startBuild(p: Player, input: unknown, hooks: BuildHooks = {}): b
   const origin = fit.origin;
   const writes = buildOrder([...foundation(dim, origin, r.writes), ...r.writes]);
   const free = isCreative(p);
+  const bounds = boundsOf(writes);
+  const spot = standSpot(bounds, { x: p.location.x - origin.x, z: p.location.z - origin.z });
+  const scaffold = new Scaffold(dim, p, origin.x + spot.x, origin.z + spot.z, origin.y, free);
   if (!free) {
-    const lack = missing(tally(writes), countItems(p));
+    const need = tally(writes);
+    need.set(SCAFFOLD_BLOCK, (need.get(SCAFFOLD_BLOCK) ?? 0) + bounds.maxY + 2); // scaffold column, returned afterwards
+    const lack = missing(need, countItems(p));
     if (lack.size > 0) { p.sendMessage(`§cMissing materials: ${describe(lack)}\n§7Put them in your inventory (gathering by the companion is not implemented yet), or switch to creative.`); return false; }
   }
   const name = (input as Blueprint).name ?? "blueprint";
   const snaps: Snap[] = [];
   p.sendMessage(`§aBuilding ${name} (${writes.length} blocks${free ? ", creative: free" : ""})…`);
   hooks.onStart?.(p, origin);
-  const finishJob = (msg: string) => { finish(p, snaps); p.sendMessage(msg); hooks.onEnd?.(p); };
+  const standAt = (y: number): Vector3 => ({ x: scaffold.x + 0.5, y, z: scaffold.z + 0.5 });
+  const cleanup = () => {
+    hooks.onStep?.(p, standAt(scaffold.base), standAt(scaffold.base)); // climb down before the column goes away
+    scaffold.clear();
+  };
+  const finishJob = (msg: string) => { cleanup(); finish(p, snaps); p.sendMessage(msg); hooks.onEnd?.(p); };
   let i = 0;
   const handle = system.runInterval(() => {
     const w = writes[i++];
     if (!w) { system.clearRun(handle); return finishJob(`§aDone: ${name}. ai:undo to revert.`); }
     const at = { x: origin.x + w.x, y: origin.y + w.y, z: origin.z + w.z };
-    if (i % COMPANION_STEP === 1) hooks.onStep?.(p, at);
+    if (i % COMPANION_STEP === 1) {
+      if (!scaffold.ensure(scaffold.feetFor(at.y))) { system.clearRun(handle); return finishJob("§eOut of scaffold blocks (dirt); stopped."); }
+      hooks.onStep?.(p, standAt(scaffold.feetFor(at.y)), at);
+    }
     const b = dim.getBlock(at);
     if (!b) return; // chunk not loaded: skip
     if (w.block !== AIR && !free && !takeOne(p, w.block)) {
@@ -72,9 +87,9 @@ export function startBuild(p: Player, input: unknown, hooks: BuildHooks = {}): b
       return finishJob(`§eOut of ${w.block.replace("minecraft:", "")}; stopped after ${i - 1} blocks.`);
     }
     snaps.push({ x: b.x, y: b.y, z: b.z, perm: b.permutation });
-    try { b.setPermutation(BlockPermutation.resolve(w.block)); dim.spawnParticle("minecraft:villager_happy", { x: at.x + 0.5, y: at.y + 0.8, z: at.z + 0.5 }); } catch { /* ignore bad state */ }
+    try { b.setPermutation(BlockPermutation.resolve(w.block)); dim.spawnParticle("minecraft:villager_happy", { x: at.x + 0.5, y: at.y + 0.8, z: at.z + 0.5 }); dim.playSound("dig.wood", at); } catch { /* ignore bad state */ }
   }, STEP_TICKS);
-  running.set(p.id, { dim, handle, snaps });
+  running.set(p.id, { dim, handle, snaps, cleanup });
   return true;
 }
 
@@ -90,6 +105,7 @@ export function cancelBuild(p: Player, onEnd?: () => void) {
   const job = running.get(p.id);
   if (!job) return p.sendMessage("§eNo build running");
   system.clearRun(job.handle);
+  job.cleanup();
   finish(p, job.snaps);
   p.sendMessage("§eBuild cancelled (placed blocks can be undone with ai:undo)");
   onEnd?.();
@@ -126,7 +142,7 @@ export function registerBuilder(hooks: BuildHooks = {}) {
   // Drop state for players who leave.
   world.afterEvents.playerLeave.subscribe((e) => {
     const job = running.get(e.playerId);
-    if (job) system.clearRun(job.handle);
+    if (job) { system.clearRun(job.handle); job.cleanup(); }
     running.delete(e.playerId); undoStack.delete(e.playerId);
   });
 }

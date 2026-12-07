@@ -47,3 +47,29 @@ const SOFT = /(?:^|_)(?:tallgrass|short_grass|tall_grass|fern|large_fern|vine|le
 export function isSoftBlock(typeId: string): boolean {
   return SOFT.test(typeId.replace("minecraft:", ""));
 }
+
+export const SCAFFOLD_BLOCK = "minecraft:dirt";
+export interface Bounds { minX: number; maxX: number; minZ: number; maxZ: number; maxY: number }
+
+export function boundsOf(writes: BlockWrite[]): Bounds {
+  const b: Bounds = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity, maxY: 0 };
+  for (const w of writes) {
+    b.minX = Math.min(b.minX, w.x); b.maxX = Math.max(b.maxX, w.x);
+    b.minZ = Math.min(b.minZ, w.z); b.maxZ = Math.max(b.maxZ, w.z);
+    b.maxY = Math.max(b.maxY, w.y);
+  }
+  return b;
+}
+
+/** Where the builder stands: 2 blocks outside the footprint, in the middle of the side facing `from` (all relative to the origin). */
+export function standSpot(b: Bounds, from: { x: number; z: number }): { x: number; z: number } {
+  const cx = Math.round((b.minX + b.maxX) / 2), cz = Math.round((b.minZ + b.maxZ) / 2);
+  const sides = [
+    { d: b.minX - from.x, x: b.minX - 2, z: cz },
+    { d: from.x - b.maxX, x: b.maxX + 2, z: cz },
+    { d: b.minZ - from.z, x: cx, z: b.minZ - 2 },
+    { d: from.z - b.maxZ, x: cx, z: b.maxZ + 2 },
+  ];
+  sides.sort((a, c) => c.d - a.d); // the side the player is farthest "outside" of
+  return { x: sides[0].x, z: sides[0].z };
+}
