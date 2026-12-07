@@ -27,6 +27,10 @@ M1 阶段 1 已**首次实测**（2026-12-07，用户 Windows 单机，手动复
 - 皮肤：不是 bug——经典皮肤无 persona 数据可复制（见 api-notes）。待用户决定：接受默认 / 用 Persona 部件 / 自定义实体
 - ⏳ 跟随：用户尚未测走远场景，待 `[dbg] follow ...` / `ai:status` 截图
 
+## 实验中：皮肤覆盖（v0.1.2）
+- 用户选择方案 A：资源包覆盖默认皮肤。v0.1.2 的 RP 内置**测试图**（洋红/黄棋盘）覆盖 `textures/entity/steve.png|alex.png`，**未验证**是否对 SimulatedPlayer 生效
+- 用户要的"DeepSeek 鲸鱼娘"：B 站付费 YSM 模型（Java 模组 + 加密 .ysm，仅限买家个人使用）**不能用**；需要 64×64 普通皮肤 PNG（用户尚未提供，需确认授权）
+
 ## 发布物
 - `release/ai_companion.mcaddon`（`npm run pack` 生成；**代码改动后需重新 pack 并提交**）
 
