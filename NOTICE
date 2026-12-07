@@ -1,0 +1,9 @@
+Required Notice: Copyright (c) 2026 STURO (https://github.com/1574919552/bedrock-ai-companion)
+
+The source code in this repository is licensed under the PolyForm Noncommercial License 1.0.0 (see LICENSE).
+Anyone who copies or distributes it must keep this notice, so the author name stays attached.
+
+Third-party material is NOT covered by the license above:
+- packs/RP/models, packs/RP/textures/entity/whale, packs/RP/animations/ai_whale.animation.json:
+  derived from the YSM model "大肥鱼V1.1" by 你个人机CC, licensed CC BY-NC-SA 4.0
+  (https://creativecommons.org/licenses/by-nc-sa/4.0/). See packs/RP/CREDITS.md.
