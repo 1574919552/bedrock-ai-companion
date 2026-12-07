@@ -24,3 +24,8 @@
 ## Windows 部署 [二手，来自微软文档/Mojira 搜索结果]
 - 游戏 1.21.120 起 Windows 从 UWP 迁到 GDK，com.mojang 路径：`%appdata%\Minecraft Bedrock\Users\Shared\games\com.mojang`（旧 UWP 路径不再适用）
 - GDK 版双击 `.mcaddon` 可能只启动游戏而不导入（Mojira MCPE-227874，已确认的 bug）→ 用手动复制到 `development_*_packs`
+
+## 实测记录（用户 Windows 单机，v0.1.1，2026-12-07）
+- ✅ 包 v0.1.1 加载成功；`spawnSimulatedPlayer` 可用；调试输出 `[dbg]` 正常
+- **皮肤**：经典皮肤（默认 Steve）下 `getPlayerSkin` 返回 `armSize=Wide, personaPieces=[] (0), skinColor={0,0,0}` → `setSkin` 调用成功但无内容可复制，伙伴保持默认外观。结论：**getPlayerSkin 只能复制 Persona 皮肤；经典 PNG 皮肤读不到。**
+- 部署坑：双击导入的包存在游戏内部存储（磁盘上只留 `AppData\Local\Temp\Minecraft Bedrock\minecraftpe\TempImportPacks`），同 UUID 旧包会遮蔽新版；解决：游戏内 设置→存储 删旧包，改用 `development_*_packs`，且每次发版提高 manifest 版本号
