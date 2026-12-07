@@ -26,16 +26,17 @@ export class Scaffold {
     this.reset();
   }
 
-  /** Raise the column so that her feet are at feetY. False if she ran out of scaffold blocks. */
-  ensure(feetY: number): boolean {
-    while (this.top < feetY - 1) {
-      const y = this.top + 1;
-      const b = this.dim.getBlock({ x: this.x, y, z: this.z });
-      if (!b) return false;
-      if (!this.free && !takeOne(this.p, SCAFFOLD_BLOCK)) return false;
-      try { b.setPermutation(BlockPermutation.resolve(SCAFFOLD_BLOCK)); } catch { return false; }
-      this.top = y; this.placed++;
-    }
+  /** y of her feet when standing on top of the column (ground level when there is none). */
+  standY(): number { return this.top + 1; }
+
+  /** Add one block on top of the column (she must be moved up by one right after). False if out of blocks. */
+  raiseOne(): boolean {
+    const y = this.top + 1;
+    const b = this.dim.getBlock({ x: this.x, y, z: this.z });
+    if (!b) return false;
+    if (!this.free && !takeOne(this.p, SCAFFOLD_BLOCK)) return false;
+    try { b.setPermutation(BlockPermutation.resolve(SCAFFOLD_BLOCK)); } catch { return false; }
+    this.top = y; this.placed++;
     return true;
   }
 

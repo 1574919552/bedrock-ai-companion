@@ -1,13 +1,13 @@
 import { system, world, BlockPermutation, BlockTypes, Player, Dimension, Vector3 } from "@minecraft/server";
 import { validateBlueprint, type Blueprint } from "./blueprint";
 import { SAMPLES } from "./samples";
-import { AIR, SCAFFOLD_BLOCK, boundsOf, buildOrder, describe, missing, standCell, tally } from "./materials";
+import { AIR, SCAFFOLD_BLOCK, boundsOf, buildOrderBySide, describe, missing, routeAround, standCell, tally, type Cell } from "./materials";
 import { Scaffold } from "./scaffold";
 import { countItems, isCreative, takeOne } from "./inventory";
 import { fitOrigin, foundation } from "./terrain";
 
 const PER_TICK = 40;      // block writes per tick (undo only)
-const STEP_TICKS = 3;     // one block every 3 ticks (~6.7 blocks/s) while building
+const STEP_TICKS = 3;     // pause between two placed blocks (ticks)
 const UNDO_DEPTH = 3;
 
 interface Snap { x: number; y: number; z: number; perm: BlockPermutation }
@@ -37,7 +37,8 @@ export function originFor(p: Player): Vector3 {
 export interface BuildHooks {
   onStart?: (p: Player, origin: Vector3) => void;
   /** stand = where she should be (feet), target = block being placed. */
-  onStep?: (p: Player, stand: Vector3, target: Vector3, holding: string) => void;
+  /** Returns true once she is in place (the build waits for her). `snap` = hop there at once. */
+  onStep?: (p: Player, stand: Vector3, target: Vector3, holding: string, snap?: boolean) => boolean;
   onEnd?: (p: Player) => void;
 }
 
@@ -49,14 +50,15 @@ export function startBuild(p: Player, input: unknown, hooks: BuildHooks = {}): b
   const fit = fitOrigin(dim, originFor(p));
   if ("error" in fit) { p.sendMessage(`§cCannot build here: ${fit.error}`); return false; }
   const origin = fit.origin;
-  const writes = buildOrder([...foundation(dim, origin, r.writes), ...r.writes]);
+  const all = [...foundation(dim, origin, r.writes), ...r.writes];
+  const bounds = boundsOf(all);
+  const writes = buildOrderBySide(all, bounds);
   const free = isCreative(p);
-  const bounds = boundsOf(writes);
   const first = standCell(bounds, writes[0]);
   const scaffold = new Scaffold(dim, p, origin.x + first.x, origin.z + first.z, origin.y, free);
   if (!free) {
     const need = tally(writes);
-    need.set(SCAFFOLD_BLOCK, (need.get(SCAFFOLD_BLOCK) ?? 0) + bounds.maxY + 2); // scaffold column, returned afterwards
+    need.set(SCAFFOLD_BLOCK, (need.get(SCAFFOLD_BLOCK) ?? 0) + bounds.maxY + 3); // scaffold column, returned afterwards
     const lack = missing(need, countItems(p));
     if (lack.size > 0) { p.sendMessage(`§cMissing materials: ${describe(lack)}\n§7Put them in your inventory (gathering by the companion is not implemented yet), or switch to creative.`); return false; }
   }
@@ -64,21 +66,30 @@ export function startBuild(p: Player, input: unknown, hooks: BuildHooks = {}): b
   const snaps: Snap[] = [];
   p.sendMessage(`§aBuilding ${name} (${writes.length} blocks${free ? ", creative: free" : ""})…`);
   hooks.onStart?.(p, origin);
-  const standAt = (y: number): Vector3 => ({ x: scaffold.x + 0.5, y, z: scaffold.z + 0.5 });
-  const cleanup = () => {
-    hooks.onStep?.(p, standAt(scaffold.base), standAt(scaffold.base), ""); // climb down before the column goes away
-    scaffold.clear();
-  };
+  const cleanup = () => scaffold.clear(); // she drops back to the ground, the dirt returns to the inventory
   const finishJob = (msg: string) => { cleanup(); finish(p, snaps); p.sendMessage(msg); hooks.onEnd?.(p); };
-  let i = 0;
+  const toWorld = (c: Cell, y: number): Vector3 => ({ x: origin.x + c.x + 0.5, y, z: origin.z + c.z + 0.5 });
+  let i = 0, cool = 0, curCell: Cell | undefined, route: Vector3[] = [];
   const handle = system.runInterval(() => {
-    const w = writes[i++];
+    if (cool > 0) { cool--; return; }
+    const w = writes[i];
     if (!w) { system.clearRun(handle); return finishJob(`§aDone: ${name}. ai:undo to revert.`); }
     const at = { x: origin.x + w.x, y: origin.y + w.y, z: origin.z + w.z };
     const cell = standCell(bounds, w);
-    scaffold.moveTo(origin.x + cell.x, origin.z + cell.z);
-    if (!scaffold.ensure(scaffold.feetFor(at.y))) { system.clearRun(handle); return finishJob("§eOut of scaffold blocks (dirt); stopped."); }
-    hooks.onStep?.(p, standAt(scaffold.feetFor(at.y)), at, w.block);
+    if (!curCell || cell.x !== curCell.x || cell.z !== curCell.z) { // next side: climb down, walk around the corner(s), start a new column
+      const prev = curCell;
+      curCell = cell;
+      scaffold.moveTo(origin.x + cell.x, origin.z + cell.z);
+      route = [...(prev ? routeAround(bounds, prev, cell) : []), cell].map((c) => toWorld(c, scaffold.base));
+    }
+    if (route.length) { if (hooks.onStep?.(p, route[0], at, w.block) ?? true) route.shift(); return; }
+    if (scaffold.standY() < scaffold.feetFor(at.y)) { // climb one block up the column
+      if (!scaffold.raiseOne()) { system.clearRun(handle); return finishJob("§eOut of scaffold blocks (dirt); stopped."); }
+      hooks.onStep?.(p, toWorld(cell, scaffold.standY()), at, w.block, true);
+      cool = 2; return;
+    }
+    if (!(hooks.onStep?.(p, toWorld(cell, scaffold.standY()), at, w.block) ?? true)) return; // still walking / turning
+    i++;
     const b = dim.getBlock(at);
     if (!b) return; // chunk not loaded: skip
     if (w.block !== AIR && !free && !takeOne(p, w.block)) {
@@ -87,7 +98,8 @@ export function startBuild(p: Player, input: unknown, hooks: BuildHooks = {}): b
     }
     snaps.push({ x: b.x, y: b.y, z: b.z, perm: b.permutation });
     try { b.setPermutation(BlockPermutation.resolve(w.block)); dim.spawnParticle("minecraft:villager_happy", { x: at.x + 0.5, y: at.y + 0.8, z: at.z + 0.5 }); dim.playSound("dig.wood", at); } catch { /* ignore bad state */ }
-  }, STEP_TICKS);
+    cool = STEP_TICKS - 1;
+  }, 1);
   running.set(p.id, { dim, handle, snaps, cleanup });
   return true;
 }

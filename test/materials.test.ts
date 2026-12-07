@@ -29,15 +29,27 @@ test("isSoftBlock: plants soft, ground hard", () => {
   for (const id of ["minecraft:grass_block", "minecraft:dirt", "minecraft:stone", "minecraft:sand", "minecraft:oak_log"]) assert.equal(isSoftBlock(id), false, id);
 });
 
-import { boundsOf, standCell } from "../src/build/materials.ts";
-test("boundsOf and standCell: always right outside, within reach", () => {
-  const b = boundsOf([w(0, 0, 0, "a:b"), w(6, 5, 6, "a:b")]);
-  assert.deepEqual(b, { minX: 0, maxX: 6, minZ: 0, maxZ: 6, maxY: 5 });
-  assert.deepEqual(standCell(b, { x: 1, z: 0 }), { x: 1, z: -1 });   // nearest side is z-min
-  assert.deepEqual(standCell(b, { x: 0, z: 5 }), { x: -1, z: 4 });   // x-min side, shifted along z in bands
-  for (let x = 0; x <= 6; x++) for (let z = 0; z <= 6; z++) {
-    const c = standCell(b, { x, z });
-    assert.ok(c.x < 0 || c.x > 6 || c.z < 0 || c.z > 6, `${x},${z} stand cell must be outside`);
-    assert.ok(Math.hypot(c.x - x, c.z - z) <= 4.5, `${x},${z} out of reach`);
+import { boundsOf, standCell, routeAround, buildOrderBySide, sideOf } from "../src/build/materials.ts";
+test("standCell: right outside the nearest side, within reach for 7x7 and 5x5", () => {
+  for (const n of [5, 7]) {
+    const b = boundsOf([w(0, 0, 0, "a:b"), w(n - 1, 5, n - 1, "a:b")]);
+    for (let x = 0; x < n; x++) for (let z = 0; z < n; z++) {
+      const c = standCell(b, { x, z });
+      assert.ok(c.x < 0 || c.x > n - 1 || c.z < 0 || c.z > n - 1, `${n}: ${x},${z} stand cell must be outside`);
+      assert.ok(Math.hypot(c.x - x, c.z - z) <= 5, `${n}: ${x},${z} out of reach (${c.x},${c.z})`);
+    }
   }
+});
+test("buildOrderBySide groups by side then bottom-up", () => {
+  const b = boundsOf([w(0, 0, 0, "a:b"), w(6, 5, 6, "a:b")]);
+  const o = buildOrderBySide([w(6, 0, 3, "a:b"), w(0, 3, 3, "a:b"), w(0, 0, 3, "a:b")], b);
+  assert.deepEqual(o.map((i) => [i.x, i.y]), [[0, 0], [0, 3], [6, 0]]);
+  assert.equal(sideOf(b, { x: 0, z: 3 }), 0);
+});
+test("routeAround goes around corners the short way", () => {
+  const b = boundsOf([w(0, 0, 0, "a:b"), w(6, 5, 6, "a:b")]);
+  assert.deepEqual(routeAround(b, { x: 3, z: -2 }, { x: 3, z: -2 }), []);
+  assert.deepEqual(routeAround(b, { x: 3, z: -2 }, { x: 8, z: 3 }), [{ x: 8, z: -2 }]);          // adjacent: one corner
+  assert.equal(routeAround(b, { x: 3, z: -2 }, { x: 3, z: 8 }).length, 2);                         // opposite: two corners
+  assert.deepEqual(routeAround(b, { x: -2, z: 3 }, { x: 3, z: -2 }), [{ x: -2, z: -2 }]);
 });

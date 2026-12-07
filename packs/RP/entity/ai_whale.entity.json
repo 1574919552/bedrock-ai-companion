@@ -22,10 +22,10 @@
         "animate": [
           "idle",
           {
-            "walk": "query.modified_move_speed > 0.1"
+            "walk": "query.modified_move_speed > 0.1 || query.property('ai:moving') == 1.0"
           },
           {
-            "place": "query.property('ai:building') == 1.0"
+            "place": "query.property('ai:building') == 1.0 && query.property('ai:moving') == 0.0"
           }
         ]
       },

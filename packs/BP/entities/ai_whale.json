@@ -11,6 +11,11 @@
           "type": "bool",
           "default": false,
           "client_sync": true
+        },
+        "ai:moving": {
+          "type": "bool",
+          "default": false,
+          "client_sync": true
         }
       }
     },

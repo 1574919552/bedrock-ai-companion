@@ -61,18 +61,48 @@ export function boundsOf(writes: BlockWrite[]): Bounds {
   return b;
 }
 
-const BAND = 3; // she shifts along the wall every BAND blocks instead of every block
+export type Cell = { x: number; z: number };
+/** How many cells outside the footprint she stands: 1 gap block so her hair, skirt and arms do not clip into the walls. */
+export const GAP = 2;
 
-/** Where the builder stands for a target cell (relative to the origin): right outside the nearest side of the footprint,
- *  shifted along the wall in bands of BAND blocks, so every target is within arm's reach (~4 blocks). */
-export function standCell(b: Bounds, t: { x: number; z: number }): { x: number; z: number } {
-  const band = (v: number, lo: number, hi: number) => Math.min(hi, lo + Math.floor((v - lo) / BAND) * BAND + 1);
-  const sides = [
-    { d: t.x - b.minX, x: b.minX - 1, z: band(t.z, b.minZ, b.maxZ) },
-    { d: b.maxX - t.x, x: b.maxX + 1, z: band(t.z, b.minZ, b.maxZ) },
-    { d: t.z - b.minZ, x: band(t.x, b.minX, b.maxX), z: b.minZ - 1 },
-    { d: b.maxZ - t.z, x: band(t.x, b.minX, b.maxX), z: b.maxZ + 1 },
-  ];
-  sides.sort((a, c) => a.d - c.d); // smallest distance to a side = nearest side
-  return { x: sides[0].x, z: sides[0].z };
+/** Which side of the footprint is nearest to the target: 0 x-min, 1 x-max, 2 z-min, 3 z-max. */
+export function sideOf(b: Bounds, t: Cell): number {
+  const d = [t.x - b.minX, b.maxX - t.x, t.z - b.minZ, b.maxZ - t.z];
+  return d.indexOf(Math.min(...d));
+}
+
+// Along a side of length <= 7 she stands in the middle (everything is within ~4 blocks); longer sides are split in bands of 5.
+const along = (v: number, lo: number, hi: number) =>
+  hi - lo + 1 <= 7 ? lo + Math.floor((hi - lo) / 2) : Math.min(hi, lo + Math.floor((v - lo) / 5) * 5 + 2);
+
+/** Where she stands for a target cell (relative to the origin): right outside the nearest side. */
+export function standCell(b: Bounds, t: Cell): Cell {
+  switch (sideOf(b, t)) {
+    case 0: return { x: b.minX - GAP, z: along(t.z, b.minZ, b.maxZ) };
+    case 1: return { x: b.maxX + GAP, z: along(t.z, b.minZ, b.maxZ) };
+    case 2: return { x: along(t.x, b.minX, b.maxX), z: b.minZ - GAP };
+    default: return { x: along(t.x, b.minX, b.maxX), z: b.maxZ + GAP };
+  }
+}
+
+/** Build one side at a time (bottom-up within a side), so she walks around the building only a few times. */
+export function buildOrderBySide(writes: BlockWrite[], b: Bounds): BlockWrite[] {
+  const side = new Map(writes.map((w) => [w, sideOf(b, w)] as const));
+  return [...writes].sort((p, q) => side.get(p)! - side.get(q)! || p.y - q.y || p.x - q.x || p.z - q.z);
+}
+
+/** Corner waypoints for walking around the outside of the footprint (offset GAP) from one stand cell to another, the short way. */
+export function routeAround(b: Bounds, from: Cell, to: Cell): Cell[] {
+  const x0 = b.minX - GAP, x1 = b.maxX + GAP, z0 = b.minZ - GAP, z1 = b.maxZ + GAP, W = x1 - x0, H = z1 - z0, P = 2 * (W + H);
+  const param = (c: Cell) => c.z === z0 ? c.x - x0 : c.x === x1 ? W + (c.z - z0) : c.z === z1 ? W + H + (x1 - c.x) : 2 * W + H + (z1 - c.z);
+  const corners: Array<[number, Cell]> = [[0, { x: x0, z: z0 }], [W, { x: x1, z: z0 }], [W + H, { x: x1, z: z1 }], [2 * W + H, { x: x0, z: z1 }]];
+  const tf = param(from), tt = param(to), fwd = (tt - tf + P) % P;
+  if (fwd === 0) return [];
+  const forward = fwd <= P / 2;
+  const span = forward ? fwd : P - fwd;
+  const out = corners
+    .map(([t, c]) => ({ off: forward ? (t - tf + P) % P : (tf - t + P) % P, c }))
+    .filter((k) => k.off > 0 && k.off < span)
+    .sort((a, c) => a.off - c.off);
+  return out.map((k) => k.c);
 }
