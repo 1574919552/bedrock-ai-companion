@@ -38,3 +38,14 @@ test("she only digs natural terrain out of the way", async () => {
   assert.ok(!diggable("minecraft:oak_planks") && !diggable("minecraft:cobblestone") && !diggable("minecraft:glass") && !diggable("minecraft:oak_log"));
   assert.ok(!isStone("minecraft:cobblestone"));
 });
+test("protect boxes: join nearby points, keep far ones apart", async () => {
+  const { addPoint, containsPoint, isManMade } = await import("../src/gather/boxes.ts");
+  const list: Array<{ x0: number; y0: number; z0: number; x1: number; y1: number; z1: number }> = [];
+  for (let x = 0; x < 7; x++) for (let z = 0; z < 7; z++) addPoint(list, x, 0, z);   // a 7x7 floor
+  assert.equal(list.length, 1);
+  assert.ok(containsPoint(list, 3, 0, 3) && !containsPoint(list, 20, 0, 3));
+  addPoint(list, 40, 0, 40);
+  assert.equal(list.length, 2);
+  assert.equal(addPoint(list, 3, 0, 3), false);
+  assert.ok(isManMade("minecraft:oak_planks") && isManMade("minecraft:glass_pane") && !isManMade("minecraft:dirt"));
+});

@@ -2,6 +2,7 @@ import { system, world } from "@minecraft/server";
 import { entityOf, moveNear, registerCompanion, resumeAfterJob, sendTo } from "./companion/companion";
 import { registerBuilder } from "./build/builder";
 import { emote, say } from "./companion/interact";
+import { registerProtect } from "./gather/protect";
 import { registerGather, startGather, type GatherHooks } from "./gather/gather";
 
 // In-game (needs cheats): /scriptevent ai:<command>
@@ -13,6 +14,7 @@ system.run(() => {
     start: (p) => { say(p, "gatherStart"); },
     end: (p) => { resumeAfterJob(p); },
   };
+  registerProtect();
   registerGather(gatherHooks);
   registerBuilder({
     gather: (p, plan, done) => startGather(p, plan, gatherHooks, done),
@@ -20,5 +22,5 @@ system.run(() => {
     onStep: moveNear,
     onEnd: (player) => { resumeAfterJob(player); say(player, "buildEnd"); const e = entityOf(player); if (e) emote(e, "happy", 80); },
   });
-  world.sendMessage(`§7[AI Companion] v0.6.2 build ${__BUILD__} loaded. Try /scriptevent ai:summon`);
+  world.sendMessage(`§7[AI Companion] v0.6.3 build ${__BUILD__} loaded. Try /scriptevent ai:summon`);
 });

@@ -1,5 +1,6 @@
 import type { Block, Dimension, Vector3 } from "@minecraft/server";
 import { isProtected } from "./protect";
+import { isManMade } from "./boxes";
 import { isSoftBlock } from "../build/materials";
 import { isDirt, isLog, isSand, isStone } from "./plan";
 
@@ -22,13 +23,15 @@ export function standFor(dim: Dimension, at: Vector3): Vector3 | null {
 }
 
 /** Nearest blocks of a kind around `c`, reachable from the ground (logs: lowest 4 of each trunk). Sorted by distance. */
-export function findTargets(dim: Dimension, c: Vector3, kind: Kind, limit: number): Target[] {
+export const RANGE = R;
+/** Scan only the columns x0..x1 (default: the whole range), so a big scan can be spread over several ticks. */
+export function findTargets(dim: Dimension, c: Vector3, kind: Kind, limit: number, xFrom = Math.floor(c.x) - R, xTo = Math.floor(c.x) + R): Target[] {
   const match = MATCH[kind];
   const found: Target[] = [];
   const cx = Math.floor(c.x), cz = Math.floor(c.z), cy = Math.floor(c.y);
   const naturalTree = new Map<string, boolean>();
   const baseY = new Map<string, number>();            // lowest log of each column, for trunk height limits
-  for (let x = cx - R; x <= cx + R; x++) for (let z = cz - R; z <= cz + R; z++) {
+  for (let x = xFrom; x <= xTo; x++) for (let z = cz - R; z <= cz + R; z++) {
     for (let y = cy - DOWN; y <= cy + UP; y++) {
       const b = dim.getBlock({ x, y, z });
       if (!b || !match(b.typeId) || isProtected(x, y, z)) continue;
@@ -91,5 +94,14 @@ function isTree(dim: Dimension, x: number, y: number, z: number): boolean {
   while (top < y + 14 && isLog(dim.getBlock({ x, y: top + 1, z })?.typeId ?? "")) top++;
   for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) for (let dy = -1; dy <= 1; dy++)
     if (dim.getBlock({ x: x + dx, y: top + dy, z: z + dz })?.typeId.endsWith("_leaves")) return true;
+  return false;
+}
+
+/** Anything a person made within `r` blocks (planks, glass, torches ...)? Then it is probably somebody's build: leave it alone. */
+export function nearManMade(dim: Dimension, at: Vector3, r = 2): boolean {
+  for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) for (let dz = -r; dz <= r; dz++) {
+    const id = dim.getBlock({ x: at.x + dx, y: at.y + dy, z: at.z + dz })?.typeId;
+    if (id && isManMade(id)) return true;
+  }
   return false;
 }

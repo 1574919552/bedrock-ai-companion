@@ -1,7 +1,7 @@
 import { ItemStack, EntityComponentTypes, Player, system, world, type Vector3 } from "@minecraft/server";
 import { diggable, dropFor, planGather, type GatherPlan } from "./plan";
 import { isProtected } from "./protect";
-import { blockersTo, findTargets, pathClear, stillThere, type Target } from "./world";
+import { RANGE, blockersTo, findTargets, nearManMade, pathClear, stillThere, type Target } from "./world";
 import { entityOf } from "../companion/companion";
 
 const MINE_TICKS: Record<string, number> = { log: 14, stone: 20, dirt: 8, sand: 8, dig: 12 };
@@ -34,13 +34,19 @@ export function startGather(p: Player, plan: GatherPlan, hooks: GatherHooks, don
   const origin = e?.location ?? p.location;
   const KINDS = ["log", "stone", "dirt", "sand"] as const;
   const need: Record<string, number> = { log: plan.logs, stone: plan.stone, dirt: plan.dirt, sand: plan.sand };
-  const pool: Target[] = KINDS.filter((k) => need[k] > 0).flatMap((k) => findTargets(dim, origin, k, 600));
+  const pool: Target[] = [];
+  const wanted = KINDS.filter((k) => need[k] > 0);
   const cnt = (k: string) => Math.min(need[k], pool.filter((t) => t.kind === k).length);
   const want = plan.logs + plan.stone + plan.dirt + plan.sand;
-  const have = KINDS.reduce((n, k) => n + cnt(k), 0);
-  if (have < want) p.sendMessage(`§eOnly found ${have} of ${want} reachable blocks within 16 blocks (trees ${cnt("log")}/${plan.logs}, stone ${cnt("stone")}/${plan.stone}, dirt ${cnt("dirt")}/${plan.dirt}, sand ${cnt("sand")}/${plan.sand}).`);
-  if (have === 0) { p.sendMessage("§cNothing to gather nearby. Put the materials in your inventory."); return done(false); }
+  const cx = Math.floor(origin.x);
+  let scanX = cx - RANGE, scanned = false;
+  const SLICE = 3;                                         // columns of x per tick: the scan is spread over ~11 ticks, no lag spike
   hooks.start?.(p);
+  const afterScan = () => {
+    scanned = true;
+    const have = KINDS.reduce((n, k) => n + cnt(k), 0);
+    if (have < want) p.sendMessage(`§eOnly found ${have} of ${want} reachable blocks within 16 blocks (trees ${cnt("log")}/${plan.logs}, stone ${cnt("stone")}/${plan.stone}, dirt ${cnt("dirt")}/${plan.dirt}, sand ${cnt("sand")}/${plan.sand}).`);
+  };
   const got = { log: 0, stone: 0, dirt: 0, sand: 0 };
   let cur: Target | undefined, goal: Target | undefined, swing = 0, waited = 0;
   let at: Vector3 = origin;                               // where she stands now (for choosing the next block)
@@ -56,6 +62,7 @@ export function startGather(p: Player, plan: GatherPlan, hooks: GatherHooks, don
       if (best < 0) return undefined;
       const [t] = pool.splice(best, 1);
       if (!stillThere(dim, t) || isProtected(t.at.x, t.at.y, t.at.z)) continue;
+      if (nearManMade(dim, t.at)) continue;                                      // next to somebody's build
       if (!pathClear(dim, at, t.stand)) continue;                               // would have to tunnel to get there
       if (!blockersTo(dim, t.stand, t.at).every((c) => diggable(dim.getBlock(c)?.typeId ?? "") && !isProtected(c.x, c.y, c.z))) continue; // something that is not natural terrain is in the way
       return t;
@@ -73,6 +80,13 @@ export function startGather(p: Player, plan: GatherPlan, hooks: GatherHooks, don
   };
   const handle = system.runInterval(() => {
     if (!p.isValid) { system.clearRun(handle); jobs.delete(p.id); return; }
+    if (!scanned) {
+      const to = Math.min(scanX + SLICE - 1, cx + RANGE);
+      for (const k of wanted) pool.push(...findTargets(dim, origin, k, 600, scanX, to));
+      scanX = to + 1;
+      if (scanX > cx + RANGE) { afterScan(); if (pool.length === 0) { system.clearRun(handle); jobs.delete(p.id); p.sendMessage("§cNothing to gather nearby. Put the materials in your inventory."); hooks.end?.(p); done(false); } }
+      return;
+    }
     if (!cur) {
       cur = goal ?? pickNext();
       goal = undefined;
