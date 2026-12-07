@@ -8,7 +8,8 @@
     "typecheck": "tsc --noEmit",
     "build": "node scripts/build.mjs",
     "watch": "node scripts/build.mjs --watch",
-    "deploy:dev": "node scripts/deploy-dev.mjs"
+    "deploy:dev": "node scripts/deploy-dev.mjs",
+    "test": "node --experimental-strip-types --no-warnings --test \"test/*.test.ts\""
   },
   "devDependencies": {
     "@minecraft/math": "2.4.1",
