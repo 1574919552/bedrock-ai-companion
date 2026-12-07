@@ -59,4 +59,4 @@ export function dropFor(id: string): string | null {
 }
 
 /** Blocks she may dig out of the way (natural terrain only; never planks, glass, doors, cobblestone walls ...). */
-export const diggable = (id: string) => /^minecraft:(?:dirt|grass_block|coarse_dirt|podzol|sand|red_sand|gravel|clay|snow|snow_layer|stone|andesite|diorite|granite|sandstone|\w+_leaves|\w+_log|short_grass|tallgrass|fern|vine)$/.test(id);
+export const diggable = (id: string) => /^minecraft:(?:dirt|grass_block|coarse_dirt|podzol|sand|red_sand|gravel|clay|snow|snow_layer|stone|andesite|diorite|granite|sandstone|\w+_leaves|short_grass|tallgrass|fern|vine)$/.test(id);
