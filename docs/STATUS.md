@@ -70,7 +70,7 @@ M1 阶段 1 已**首次实测**（2026-12-07，用户 Windows 单机，手动复
 ## 阻塞 / 需要用户
 - 实测需用户本机操作；结果请用户反馈后更新 `docs/api-notes.md`。
 - `manifest.json` 依赖版本（server 2.0.0 + gametest 1.0.0-beta）是否与游戏版本匹配：**未验证**，实测报错时优先查这里。
-- 许可证待用户确认（建议 MIT）。
+- 许可证：代码 PolyForm Noncommercial 1.0.0（用户要求非商业、保留署名名 STURO），素材 CC BY-NC-SA 4.0（见 NOTICE）。
 
 ## 仓库
 - 私有仓库 https://github.com/1574919552/bedrock-ai-companion （会话只能建私有；用户可在 GitHub Settings 改公开）

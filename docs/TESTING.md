@@ -39,22 +39,24 @@ npm run pack      # 重新生成 release/ai_companion.mcaddon
 
 ## 2. 创建世界
 - 新建世界 → 行为包里启用 **AI Companion BP**，资源包启用 **AI Companion RP**
-- 实验性玩法：打开 **Beta APIs**（SimulatedPlayer 需要）；允许作弊（`/scriptevent` 需要）
+- 实验性玩法：打开 **Beta APIs**；允许作弊（`/scriptevent` 需要）
 - 进入世界应看到聊天提示 `[AI Companion] loaded`
 
 ## 3. 测试项（逐项记录 ✅/❌）
 | # | 指令 | 期望 |
 |---|---|---|
-| 1 | `/scriptevent ai:summon` | 出现名为 Companion 的"玩家"，皮肤与你相同（皮肤复制失败则为默认皮肤，也记下） |
+| 1 | `/scriptevent ai:summon` | 出现鲸鱼娘实体，聊天栏提示 `[dbg] spawned ai:whale, tame=true` |
 | 2 | 走远 | 伙伴自动走过来跟随；跑得很远则传送 |
 | 3 | `/scriptevent ai:stay` / `ai:follow` | 原地待命 / 恢复跟随 |
-| 4 | `/scriptevent ai:build house` | 面前 3 格外分批建出小屋，伙伴走到工地 |
+| 4 | `/scriptevent ai:build house` | 面前 3 格外逐块建出小屋；她站墙外 2 格、踩泥土柱、手持方块、挥手臂；换面时一格格爬下再走过去。生存模式需背包有材料（小屋：圆石 100、橡木板 142、橡木半砖 49、玻璃 2、泥土 ≥10），创造模式免费 |
 | 5 | `/scriptevent ai:build tower` | 建出塔 |
 | 6 | `/scriptevent ai:undo` | 恢复原貌（最近 3 次） |
 | 7 | 建造中 `/scriptevent ai:cancel` | 停止；已放的方块可 undo |
 | 8 | `/scriptevent ai:build {"name":"t","ops":[{"op":"fill","from":[0,0,0],"to":[3,0,3],"block":"minecraft:gold_block"}]}` | 建出 4×4 金块地面 |
 | 9 | `/scriptevent ai:build {"name":"x","ops":[{"op":"set_block","at":[0,0,0],"block":"minecraft:command_block"}]}` | 被拒绝并提示 blocked |
 | 10 | `/scriptevent ai:dismiss` | 伙伴消失 |
+| 11 | 右键伙伴 | 切换跟随/待命（v0.2.2 加了 minecraft:interact，**未验证**） |
+| 12 | 建造时打她一下 | 不掉血，击退并闪红、受击动画，暂停约 0.6 秒后继续（未实测） |
 
 ## 4. 常见问题
 - 无任何反应：确认行为包已启用、Beta APIs 已开、作弊已开；按 `Ctrl+H` 打开内容日志（Content Log）看脚本报错。
