@@ -67,10 +67,12 @@
         "max": 20
       },
       "minecraft:damage_sensor": {
-        "triggers": {
-          "cause": "all",
-          "deals_damage": "no"
-        }
+        "triggers": [
+          {
+            "cause": "all",
+            "deals_damage": "no"
+          }
+        ]
       },
       "minecraft:physics": {},
       "minecraft:pushable": {
@@ -118,6 +120,16 @@
             "interact_text": "Follow / Stay"
           }
         ]
+      },
+      "minecraft:fall_damage": {
+        "value": 0.0
+      },
+      "minecraft:fire_immune": {},
+      "minecraft:breathable": {
+        "total_supply": 15,
+        "suffocate_time": 0,
+        "breathes_air": true,
+        "breathes_water": true
       }
     }
   }

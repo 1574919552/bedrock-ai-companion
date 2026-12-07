@@ -40,6 +40,17 @@ export class Scaffold {
     return true;
   }
 
+  /** Remove the top block of the column and give it back, so she can climb down one step at a time. */
+  lowerOne(): void {
+    if (this.top < this.base) return;
+    try { this.dim.getBlock({ x: this.x, y: this.top, z: this.z })?.setPermutation(BlockPermutation.resolve("minecraft:air")); } catch { /* ignore */ }
+    this.top--;
+    if (this.placed > 0) {
+      this.placed--;
+      if (!this.free) { try { this.p.getComponent(EntityComponentTypes.Inventory)?.container?.addItem(new ItemStack(SCAFFOLD_BLOCK, 1)); } catch { /* inventory full */ } }
+    }
+  }
+
   /** Feet y she should stand at for a block at targetY (never below ground). */
   feetFor(targetY: number): number { return Math.max(this.base, targetY - 1); }
 

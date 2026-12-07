@@ -114,6 +114,7 @@ export function registerCompanion() {
   system.runInterval(() => {
     for (const [ownerId, c] of companions) {
       if (!c.entity.isValid) { companions.delete(ownerId); continue; }
+      try { c.entity.getComponent("minecraft:health")?.resetToMaxValue(); } catch { /* ignore */ } // invulnerable: also refill health as a safety net
       const owner = world.getAllPlayers().find((pl) => pl.id === ownerId);
       if (!owner || c.mode !== "follow") continue;
       const far = c.entity.dimension.id !== owner.dimension.id || dist(c.entity.location, owner.location) > TELEPORT_AT;

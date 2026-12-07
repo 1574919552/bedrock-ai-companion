@@ -66,17 +66,26 @@ export function startBuild(p: Player, input: unknown, hooks: BuildHooks = {}): b
   const snaps: Snap[] = [];
   p.sendMessage(`§aBuilding ${name} (${writes.length} blocks${free ? ", creative: free" : ""})…`);
   hooks.onStart?.(p, origin);
-  const cleanup = () => scaffold.clear(); // she drops back to the ground, the dirt returns to the inventory
+  const cleanup = () => scaffold.clear(); // cancel / leave: remove what is left at once (she cannot be hurt by the fall)
   const finishJob = (msg: string) => { cleanup(); finish(p, snaps); p.sendMessage(msg); hooks.onEnd?.(p); };
   const toWorld = (c: Cell, y: number): Vector3 => ({ x: origin.x + c.x + 0.5, y, z: origin.z + c.z + 0.5 });
   let i = 0, cool = 0, curCell: Cell | undefined, route: Vector3[] = [];
   const handle = system.runInterval(() => {
     if (cool > 0) { cool--; return; }
     const w = writes[i];
-    if (!w) { system.clearRun(handle); return finishJob(`§aDone: ${name}. ai:undo to revert.`); }
+    const climbDown = (target: Vector3, holdId: string) => { // one step down the column: remove the top block, hop down one
+      scaffold.lowerOne();
+      hooks.onStep?.(p, toWorld(curCell ?? { x: scaffold.x - origin.x, z: scaffold.z - origin.z }, scaffold.standY()), target, holdId, true);
+      cool = 3;
+    };
+    if (!w) {
+      if (scaffold.standY() > scaffold.base) return climbDown({ x: scaffold.x, y: scaffold.base, z: scaffold.z }, ""); // climb down before finishing
+      system.clearRun(handle); return finishJob(`§aDone: ${name}. ai:undo to revert.`);
+    }
     const at = { x: origin.x + w.x, y: origin.y + w.y, z: origin.z + w.z };
     const cell = standCell(bounds, w);
     if (!curCell || cell.x !== curCell.x || cell.z !== curCell.z) { // next side: climb down, walk around the corner(s), start a new column
+      if (curCell && scaffold.standY() > scaffold.base) return climbDown(at, w.block); // climb down the old column first
       const prev = curCell;
       curCell = cell;
       scaffold.moveTo(origin.x + cell.x, origin.z + cell.z);
