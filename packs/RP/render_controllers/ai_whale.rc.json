@@ -10,65 +10,6 @@
    ],
    "textures": [
     "Texture.default"
-   ],
-   "part_visibility": [
-    {
-     "FaceFx1": "q.property('ai:blush') == 1.0"
-    },
-    {
-     "Mouth2": "q.property('ai:mouth') == 1"
-    },
-    {
-     "Mouth3": "q.property('ai:mouth') == 2"
-    },
-    {
-     "Mouth4": "q.property('ai:mouth') == 3"
-    },
-    {
-     "Mouth5": "q.property('ai:mouth') == 4"
-    },
-    {
-     "Mouth6": "q.property('ai:mouth') == 5"
-    },
-    {
-     "Mouth7": "q.property('ai:mouth') == 6"
-    },
-    {
-     "Mouth8": "0"
-    },
-    {
-     "quanquan": "0"
-    },
-    {
-     "sj2": "0"
-    },
-    {
-     "sj1": "0"
-    },
-    {
-     "Mouth1": "q.property('ai:mouth') == 0"
-    },
-    {
-     "ysmGlowrightgaoguang": "q.property('ai:shock') == 0.0"
-    },
-    {
-     "ysmGlowleftgaoguang": "q.property('ai:shock') == 0.0"
-    },
-    {
-     "EyeMotionLeftUpper": "q.property('ai:mouth') != 6"
-    },
-    {
-     "EyeMotionWhites": "q.property('ai:mouth') != 6"
-    },
-    {
-     "EyeMotionRightUpper": "q.property('ai:mouth') != 6"
-    },
-    {
-     "EyeMotionLeftLower": "q.property('ai:mouth') != 6"
-    },
-    {
-     "EyeMotionRightLower": "q.property('ai:mouth') != 6"
-    }
    ]
   }
  }
