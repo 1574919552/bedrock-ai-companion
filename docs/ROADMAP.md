@@ -44,4 +44,4 @@
 
 ## M4 开源整理
 - [ ] 选定许可证、CONTRIBUTING、示例与演示 GIF
-- [ ] 评估自定义实体作为 SimulatedPlayer 的备选（若 gametest 被移除）
+- [x] 已改用自定义实体作为伙伴（SimulatedPlayer 方案弃用，见 docs/whale-model.md）
