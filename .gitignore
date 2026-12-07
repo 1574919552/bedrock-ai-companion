@@ -1,0 +1,8 @@
+node_modules/
+dist/
+packs/BP/scripts/*.js
+packs/BP/scripts/*.map
+bedrock-server*/
+*.mcaddon
+*.mcpack
+.env
