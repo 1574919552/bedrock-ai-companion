@@ -29,6 +29,13 @@
 | [mozico-565/Minecraft-AI-Builder](https://github.com/mozico-565/Minecraft-AI-Builder) | **MIT** | 2026-10-01 | 建造方案首选参考：LLM 只能调用已注册、带 schema 校验的工具，不能执行原始命令；Blueprint 操作集（fill/walls/roof/mirror…）、撤销、预览、风险分级、每 tick 限量写入。分单机离线包与 BDS 联网包 |
 | [Alexsander532/Minecraft-Building-Portfolio](https://github.com/Alexsander532/Minecraft-Building-Portfolio) | 无 | 2026-11-19 | NPC 人格 + Node 后端调 OpenAI；**无许可证，只可看思路，不可复制代码** |
 
+### Numen（言出法随）— Java 版，思路最值得借鉴
+[Dwinovo/minecraft-numen](https://github.com/Dwinovo/minecraft-numen)：**LGPL-3.0**，671 star，最后提交 2026-12-07，Java，Fabric/Forge/NeoForge 模组；**README 未提及基岩版，代码不能直接用**。来源：B 站视频简介（截图）+ 仓库 README（已读）。
+- 架构三层：Minecraft（智能体操纵真实玩家）→ 原子动作 Lua API（感知/移动/挖掘/建造/交互，插件可扩展）→ LLM 写沙箱 Lua 程序，一次调用连续完成数十步
+- 外接大脑：整体作为 **MCP 服务器**，可被 Claude Code/Codex/Cursor 等驱动，用订阅额度而非 API 计费
+- 其他：人设、皮肤 png、语音输入输出、联系人/群、API key 只存本地、联机服每人用自己的 key
+- 借鉴点（只借思路）：①"原子动作 + 一次调用多步"的动作 API 设计；②MCP 外接大脑，正好对应我们 M3 的本机桥接；③key 只在本地
+
 ### 其他参考
 | 项目 | 许可证 | 备注 |
 |---|---|---|

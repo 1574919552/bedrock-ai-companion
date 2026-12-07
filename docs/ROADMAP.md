@@ -26,6 +26,8 @@
 - [ ] 验证单机 `/connect localhost:端口` WebSocket 可行（✅实测）
 - [ ] `tools/bridge`：Node WS 服务，接收 PlayerMessage，调用 LLM
 - [ ] LLM 输出 Blueprint/工具调用 JSON → 校验 → `/scriptevent` 下发
+- [ ] （可选）桥接同时暴露为 MCP 服务器，让 Claude Code 等外部智能体直接驱动（借鉴 Numen 的外接大脑）
+- [ ] 设计"原子动作"JSON 协议（移动/挖/放/看），LLM 一次输出多步计划，游戏内校验后执行
 - [ ] API key 仅在本机 .env，加入 .gitignore（已含）
 
 ## M4 开源整理
