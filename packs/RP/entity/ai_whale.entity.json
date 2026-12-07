@@ -18,12 +18,14 @@
         "place": "animation.ai_whale.place",
         "hurt": "animation.ai_whale.hurt",
         "sit": "animation.ai_whale.sit",
-        "poke": "animation.ai_whale.poke"
+        "poke": "animation.ai_whale.poke",
+        "blink": "animation.ai_whale.blink"
       },
       "scripts": {
         "scale": "0.7",
         "animate": [
           "idle",
+          "blink",
           {
             "walk": "query.modified_move_speed > 0.1 || query.property('ai:moving') == 1.0"
           },

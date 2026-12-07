@@ -1,6 +1,7 @@
 import { Entity, Player, Vector3, system, world } from "@minecraft/server";
 import { endWork, stun, workAt } from "./work";
-import { poke, say, setSitting } from "./interact";
+import { emote, poke, say, setSitting } from "./interact";
+import { FACES, type Emote } from "./emotes";
 import { dbg, errStr, isDebug, setDebug } from "../util/debug";
 
 export const COMPANION_TYPE = "ai:whale";
@@ -13,6 +14,12 @@ const TICK = 20;
 const companions = new Map<string, Companion>(); // ownerId -> companion
 const dist = (a: Vector3, b: Vector3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 const fmt = (v: Vector3) => `${v.x.toFixed(0)},${v.y.toFixed(0)},${v.z.toFixed(0)}`;
+
+/** The companion entity of a player (undefined if none). */
+export function entityOf(p: Player): Entity | undefined {
+  const c = companions.get(p.id);
+  return c?.entity.isValid ? c.entity : undefined;
+}
 
 /** Apply a mode to the entity (the behavior pack toggles follow_owner via events). */
 function applyMode(c: Companion, mode: Mode) {
@@ -66,6 +73,7 @@ function summon(p: Player) {
     companions.set(p.id, c);
     applyMode(c, "follow");
     say(p, "summon");
+    emote(entity, "happy", 60);
   } catch (e) {
     p.sendMessage(`§cCannot spawn companion: ${errStr(e)}\n§7Make sure the behavior and resource packs are both enabled.`);
   }
@@ -103,6 +111,13 @@ export function registerCompanion() {
     else if (ev.id === "ai:stay") setMode(p, "stay");
     else if (ev.id === "ai:debug") { setDebug(ev.message.trim() !== "off"); p.sendMessage(`debug ${isDebug() ? "on" : "off"}`); }
     else if (ev.id === "ai:status") status(p);
+    else if (ev.id === "ai:emote") { // test faces: /scriptevent ai:emote happy|shy|surprised|angry|cheeky|neutral
+      const k = ev.message.trim() as Emote, c = companions.get(p.id);
+      if (c?.entity.isValid && k in FACES) emote(c.entity, k, 100); else p.sendMessage(`§eUsage: ai:emote ${Object.keys(FACES).join("|")}`);
+    } else if (ev.id === "ai:mouth") { // test one mouth variant: /scriptevent ai:mouth 0..6
+      const n = Number(ev.message), c = companions.get(p.id);
+      if (c?.entity.isValid && Number.isInteger(n) && n >= 0 && n <= 6) c.entity.setProperty("ai:mouth", n); else p.sendMessage("§eUsage: ai:mouth 0..6");
+    }
   });
 
   // Right-click the companion: toggle follow / stay.
@@ -110,6 +125,7 @@ export function registerCompanion() {
     const c = companions.get(player.id);
     if (!c || c.entity.id !== target.id) return;
     poke(c.entity);
+    emote(c.entity, player.isSneaking ? "cheeky" : "shy", 60);
     if (player.isSneaking) say(player, "poke"); // sneak + right-click: only a poke
     else setMode(player, c.mode === "follow" ? "stay" : "follow"); // right-click: toggle follow / stay
   });
@@ -119,6 +135,8 @@ export function registerCompanion() {
     for (const c of companions.values()) {
       if (!c.entity.isValid || c.entity.id !== hitEntity.id) continue;
       stun(c.entity);
+      emote(c.entity, "surprised", 15);
+      system.runTimeout(() => { if (c.entity.isValid) emote(c.entity, "angry", 30); }, 15);
       if (damagingEntity instanceof Player) say(damagingEntity, "hurt");
     }
   });

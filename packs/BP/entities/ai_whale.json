@@ -31,6 +31,25 @@
           "type": "bool",
           "default": false,
           "client_sync": true
+        },
+        "ai:mouth": {
+          "type": "int",
+          "range": [
+            0,
+            6
+          ],
+          "default": 0,
+          "client_sync": true
+        },
+        "ai:blush": {
+          "type": "bool",
+          "default": false,
+          "client_sync": true
+        },
+        "ai:shock": {
+          "type": "bool",
+          "default": false,
+          "client_sync": true
         }
       }
     },
