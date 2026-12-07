@@ -53,6 +53,29 @@ mineflayer-for-bedrock、MrMirhan/minecraft-mcp-server 在 GitHub 搜索中未�
 ### 许可证提醒
 Adaptation_AI_Players 是 **GPL-3.0**：把它的代码拷进本仓库，本仓库就必须以 GPLv3 发布。只借鉴思路/架构则无此约束。MIT 项目可复用，但需保留版权声明。
 
+## 3b. 全自动"采集 + 建造"现成方案调研（2026-12-07，来源：GitHub API 元数据 + README 已读）
+
+**结论：基岩版没有"开箱即用、同时带 LLM 蓝图建造"的完整方案，但有 2 个已做出"采集→合成→建房"的自主 SimulatedPlayer 项目，思路可直接借鉴，其中一个 MIT 可复用代码。**
+
+| 项目 | 许可证 | 状态 | 做到了什么 | 怎么用 |
+|---|---|---|---|---|
+| [jaaridar/autonomous-mc-bot](https://github.com/jaaridar/autonomous-mc-bot)（Verdant Bot） | **MIT** | 2026-11，0 星，实验性，1.21.114 Windows 实测 | 采矿/砍树/合成/熔炼/觅食/防御/逃生/探索、持久记忆、夜间躲避、死亡找回、掉落物拾取；挖掘拒绝岩浆/水邻接；不凭空造物；3 次脚本错误熔断。**无建造** | MIT：可复用并保留版权声明。用 GameTest 宿主结构（`host.mcstructure`）生成假人；README 称 1.21.114，新版需自测 |
+| [brandendm/BedrockSyntheticPlayer](https://github.com/brandendm/BedrockSyntheticPlayer) | **无许可证（保留所有权利）** | 2026-10，0 星，未完成，BDS 1.26.51 | 目标链：砍 3 木→合成工作台/镐→找石头/下挖→挖 8 圆石→合成石镐→**建 5×5 木屋**（选最平地点、从中间建、先备齐材料再放第一块、地点存档可续建）。自写 A*（`runJob` 分帧、拉直路径、跳坑、绕树冠、开关门）+ 拟人运动；记住看到的树；掉落物靠走过去拾取 | **只读思路，不可拷代码**。它跑在**本机 BDS**（客户端连 127.0.0.1），脚本通过 HTTP 把事件交给本机"大脑" |
+| shofawi/Adaptation_AI_Players | GPL-3.0 | 2026-11-30 | 跟随时协助砍树/挖矿、世界记忆、故障保护（看门狗/熔断/安全传送）；README 写明离线版可改为 server-net 接 LLM | 只借鉴架构（模块：Navigation / MiningAndWork / FailsafeManager / AutonomousBrain） |
+| RAZKOM/BedrockBot | NOASSERTION | 2026-12-07 | bedrock-protocol 外部客户端，`!gather` 砍树、`!mine` 挖矿、寻路 | 外部机器人路线参考；许可证不明 |
+| [PrismarineJS/mineflayer](https://github.com/PrismarineJS/mineflayer) + pathfinder + builder | MIT | 活跃 | **Java 版**成熟生态：寻路、按蓝图**生存模式**放置 | 只借鉴思路（协议不同，不能用于基岩） |
+| [cabaletta/baritone](https://github.com/cabaletta/baritone) | LGPL-3.0 | 活跃，9.4k 星 | Java 版：挖/建/搭桥/垫柱的寻路规划；Autobuild 模组基于它：**对比背包与 schematic 方块数→缺料就先挖→再建** | 材料清单→采集→建造的流程值得借鉴 |
+| CurseForge：Auto Companions / Understudy / BoFakePlayer | 闭源 | — | 区域挖矿机器人、伐木机器人；`navigate` 指令（长距离需分段路点） | 无源码，只看功能 |
+
+### 对我们最重要的几条经验
+1. **SimulatedPlayer 自带导航只适合短距离**：长途要自己拆成路点或自写 A*（Synthetic 项目就是自写的）。
+2. **掉落物靠"走过去"拾取**；砍树后要扫一遍掉落的原木/树苗。
+3. **假人不会随世界重载保留**：连续性靠把记忆存世界（dynamicProperty）+ 重新 summon。
+4. **建造是"项目"**：选址存档、先备齐材料再放第一块、选最平的地方、绕开树/水/已有建筑。
+5. **安全边界**：不挖岩浆/水邻接、不在坑上开洞、连续报错熔断、主人离线不改世界。
+6. **纯逻辑与引擎代码分离**（core/ 可在 Node 里单测，runtime/ 才碰游戏）——我们已按此方向做。
+7. ⚠️ **本机 BDS 是一条可行路线**：Synthetic 项目让客户端连本机 `127.0.0.1` 的 BDS，这样 `server-net` 可用，云端 LLM 不再需要 `/connect` 桥接。**免费、在自己电脑上**，需下载 BDS 并可能要解除 Windows 回环限制。待用户决定。
+
 ## 4. 未验证 / 待办
 
 - [ ] `manifest.json` 中 `@minecraft/server` 依赖版本（现为 `2.0.0`）需对照你的游戏版本调整 [未验证]
