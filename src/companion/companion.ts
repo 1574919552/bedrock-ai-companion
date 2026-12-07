@@ -1,61 +1,61 @@
-import { GameMode, Player, Vector3, system, world } from "@minecraft/server";
-import { SimulatedPlayer, getPlayerSkin, spawnSimulatedPlayer } from "@minecraft/server-gametest";
+import { Entity, Player, Vector3, system, world } from "@minecraft/server";
 import { dbg, errStr, isDebug, setDebug } from "../util/debug";
 
+export const COMPANION_TYPE = "ai:whale";
 type Mode = "follow" | "stay";
-interface Companion { bot: SimulatedPlayer; mode: Mode; resume?: Mode }
+interface Companion { entity: Entity; mode: Mode; resume?: Mode }
 
-const NEAR = 4;          // stop approaching inside this distance
-const TELEPORT_AT = 32;  // too far / other dimension -> teleport
-const TICK = 10;
+const TELEPORT_AT = 32; // too far / other dimension -> teleport next to the owner
+const TICK = 20;
 
 const companions = new Map<string, Companion>(); // ownerId -> companion
-
 const dist = (a: Vector3, b: Vector3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+const fmt = (v: Vector3) => `${v.x.toFixed(0)},${v.y.toFixed(0)},${v.z.toFixed(0)}`;
 
-export function companionOf(p: Player): SimulatedPlayer | undefined {
-  const c = companions.get(p.id);
-  return c?.bot.isValid ? c.bot : undefined;
+/** Apply a mode to the entity (the behavior pack toggles follow_owner via events). */
+function applyMode(c: Companion, mode: Mode) {
+  c.mode = mode;
+  c.entity.triggerEvent(mode === "follow" ? "ai:follow" : "ai:stay");
 }
 
-/** Send the companion to a location (e.g. the build site). Pauses following until the next follow command. */
+/** Send the companion to a location (e.g. the build site). Pauses following until the job ends. */
 export function sendTo(p: Player, loc: Vector3) {
   const c = companions.get(p.id);
-  if (!c?.bot.isValid) return;
+  if (!c?.entity.isValid) return;
   c.resume ??= c.mode;
-  c.mode = "stay";
   try {
-    const r = c.bot.navigateToLocation(loc, 1);
-    dbg(p, `sendTo ${fmt(loc)} fullPath=${r.isFullPath}`);
-    c.bot.lookAtLocation(loc);
+    applyMode(c, "stay");
+    c.entity.teleport(loc, { dimension: p.dimension });
+    dbg(p, `sendTo ${fmt(loc)}`);
   } catch (e) { dbg(p, `sendTo failed: ${errStr(e)}`); }
 }
 
 /** Called when a job is over: go back to the mode the player had before (default follow). */
 export function resumeAfterJob(p: Player) {
   const c = companions.get(p.id);
-  if (!c) return;
-  c.mode = c.resume ?? "follow";
+  if (!c?.entity.isValid) return;
+  const mode = c.resume ?? "follow";
   c.resume = undefined;
-  dbg(p, `resume mode=${c.mode}`);
+  applyMode(c, mode);
+  dbg(p, `resume mode=${mode}`);
 }
 
-const fmt = (v: Vector3) => `${v.x.toFixed(0)},${v.y.toFixed(0)},${v.z.toFixed(0)}`;
+function removeEntity(c?: Companion) {
+  try { if (c?.entity.isValid) c.entity.remove(); } catch { /* already gone */ }
+}
 
 function summon(p: Player) {
   dismiss(p, true);
   try {
-    const bot = spawnSimulatedPlayer({ ...p.location, dimension: p.dimension }, "Companion", GameMode.Survival);
-    try {
-      const skin = getPlayerSkin(p);
-      dbg(p, `skin: armSize=${String(skin.armSize)} pieces=${skin.personaPieces?.length ?? 0} color=${JSON.stringify(skin.skinColor)}`);
-      bot.setSkin(skin);
-      dbg(p, "skin: setSkin ok");
-    } catch (e) { dbg(p, `skin copy failed: ${errStr(e)}`); }
-    companions.set(p.id, { bot, mode: "follow" });
+    const entity = p.dimension.spawnEntity(COMPANION_TYPE, p.location);
+    const tamed = entity.getComponent("minecraft:tameable")?.tame(p) ?? false;
+    dbg(p, `spawned ${COMPANION_TYPE}, tame=${tamed}`);
+    const c: Companion = { entity, mode: "follow" };
+    companions.set(p.id, c);
+    applyMode(c, "follow");
     p.sendMessage("§aCompanion summoned (following)");
   } catch (e) {
-    p.sendMessage(`§cCannot spawn companion: ${String(e)}\n§7Enable Beta APIs in world experiments and the behavior pack.`);
+    p.sendMessage(`§cCannot spawn companion: ${errStr(e)}\n§7Make sure the behavior and resource packs are both enabled.`);
   }
 }
 
@@ -63,22 +63,21 @@ function dismiss(p: Player, silent = false) {
   const c = companions.get(p.id);
   if (!c) return silent ? undefined : p.sendMessage("§eNo companion");
   companions.delete(p.id);
-  try { if (c.bot.isValid) c.bot.disconnect(); } catch { /* already gone */ }
+  removeEntity(c);
   if (!silent) p.sendMessage("§eCompanion dismissed");
 }
 
 function status(p: Player) {
   const c = companions.get(p.id);
   if (!c) return p.sendMessage("§eno companion");
-  const b = c.bot;
-  p.sendMessage(`§7valid=${b.isValid} mode=${c.mode} resume=${c.resume ?? "-"} dist=${b.isValid ? dist(b.location, p.location).toFixed(1) : "?"} pos=${b.isValid ? fmt(b.location) : "?"}`);
+  const e = c.entity;
+  p.sendMessage(`§7valid=${e.isValid} mode=${c.mode} resume=${c.resume ?? "-"} dist=${e.isValid ? dist(e.location, p.location).toFixed(1) : "?"} pos=${e.isValid ? fmt(e.location) : "?"}`);
 }
 
 function setMode(p: Player, mode: Mode) {
   const c = companions.get(p.id);
-  if (!c?.bot.isValid) return p.sendMessage("§eSummon a companion first: /scriptevent ai:summon");
-  c.mode = mode;
-  if (mode === "stay") c.bot.stopMoving();
+  if (!c?.entity.isValid) return p.sendMessage("§eSummon a companion first: /scriptevent ai:summon");
+  applyMode(c, mode);
   p.sendMessage(mode === "follow" ? "§aCompanion follows you" : "§aCompanion stays");
 }
 
@@ -94,26 +93,30 @@ export function registerCompanion() {
     else if (ev.id === "ai:status") status(p);
   });
 
+  // Right-click the companion: toggle follow / stay.
+  world.afterEvents.playerInteractWithEntity.subscribe(({ player, target }) => {
+    const c = companions.get(player.id);
+    if (!c || c.entity.id !== target.id) return;
+    setMode(player, c.mode === "follow" ? "stay" : "follow");
+  });
+
+  // Fallback: the follow_owner behavior can lose the owner, so teleport when too far.
   system.runInterval(() => {
     for (const [ownerId, c] of companions) {
+      if (!c.entity.isValid) { companions.delete(ownerId); continue; }
       const owner = world.getAllPlayers().find((pl) => pl.id === ownerId);
-      if (!c.bot.isValid || !owner) { if (!c.bot.isValid) companions.delete(ownerId); continue; }
-      if (c.mode !== "follow") continue;
-      const far = c.bot.dimension.id !== owner.dimension.id || dist(c.bot.location, owner.location) > TELEPORT_AT;
-      const d = dist(c.bot.location, owner.location);
+      if (!owner || c.mode !== "follow") continue;
+      const far = c.entity.dimension.id !== owner.dimension.id || dist(c.entity.location, owner.location) > TELEPORT_AT;
+      if (!far) continue;
       try {
-        if (far) dbg(owner, `teleport (d=${d.toFixed(0)}) ok=${c.bot.tryTeleport(owner.location, { dimension: owner.dimension })}`, "tp");
-        else if (d > NEAR) {
-          const r = c.bot.navigateToEntity(owner, 1);
-          dbg(owner, `follow d=${d.toFixed(1)} fullPath=${r.isFullPath}`, "nav", 60);
-        }
-      } catch (e) { dbg(owner, `follow error: ${errStr(e)}`, "err", 40); }
+        c.entity.teleport(owner.location, { dimension: owner.dimension });
+        dbg(owner, "teleport to owner", "tp", 5);
+      } catch (e) { dbg(owner, `teleport failed: ${errStr(e)}`, "err", 5); }
     }
   }, TICK);
 
   world.afterEvents.playerLeave.subscribe((e) => {
-    const c = companions.get(e.playerId);
+    removeEntity(companions.get(e.playerId));
     companions.delete(e.playerId);
-    try { if (c?.bot.isValid) c.bot.disconnect(); } catch { /* ignore */ }
   });
 }
