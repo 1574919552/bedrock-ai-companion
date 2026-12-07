@@ -30,6 +30,14 @@ export function sendTo(p: Player, loc: Vector3) {
   } catch (e) { dbg(p, `sendTo failed: ${errStr(e)}`); }
 }
 
+/** While building: stand 2 blocks beside the block being placed (teleport only when she is too far away). */
+export function moveNear(p: Player, at: Vector3) {
+  const c = companions.get(p.id);
+  if (!c?.entity.isValid || dist(c.entity.location, at) < 4) return;
+  try { c.entity.teleport({ x: at.x + 2, y: at.y, z: at.z + 0.5 }, { dimension: p.dimension, facingLocation: at }); }
+  catch (e) { dbg(p, `moveNear failed: ${errStr(e)}`, "mv", 5); }
+}
+
 /** Called when a job is over: go back to the mode the player had before (default follow). */
 export function resumeAfterJob(p: Player) {
   const c = companions.get(p.id);
