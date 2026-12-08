@@ -6,10 +6,11 @@ import { dbg, errStr, isDebug, setDebug } from "../util/debug";
 
 export const COMPANION_TYPE = "ai:whale";
 type Mode = "follow" | "stay";
-interface Companion { entity: Entity; mode: Mode; resume?: Mode; stayAt?: number }
+interface Companion { entity: Entity; mode: Mode; resume?: Mode; stayAt?: number; lastPos?: Vector3; stuck?: number }
 
 const TELEPORT_AT = 32; // too far / other dimension -> teleport next to the owner
 const TICK = 20;
+const STUCK_FAR = 8, STUCK_SECONDS = 5; // follow mode, owner this far away and she has not moved for this long -> she is stuck (pit, wall): bring her to the owner
 
 const companions = new Map<string, Companion>(); // ownerId -> companion
 const dist = (a: Vector3, b: Vector3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -150,8 +151,13 @@ export function registerCompanion() {
       setSitting(c.entity, c.mode === "stay" && !c.resume && c.stayAt !== undefined && system.currentTick - c.stayAt > 60);
       const owner = world.getAllPlayers().find((pl) => pl.id === ownerId);
       if (!owner || c.mode !== "follow") continue;
-      const far = c.entity.dimension.id !== owner.dimension.id || dist(c.entity.location, owner.location) > TELEPORT_AT;
+      const here = c.entity.location, d = dist(here, owner.location);
+      const still = c.lastPos !== undefined && dist(here, c.lastPos) < 0.5;
+      c.lastPos = here;
+      c.stuck = still && d > STUCK_FAR && !c.resume ? (c.stuck ?? 0) + 1 : 0;
+      const far = c.entity.dimension.id !== owner.dimension.id || d > TELEPORT_AT || c.stuck >= STUCK_SECONDS;
       if (!far) continue;
+      c.stuck = 0;
       try {
         c.entity.teleport(owner.location, { dimension: owner.dimension });
         dbg(owner, "teleport to owner", "tp", 5);
