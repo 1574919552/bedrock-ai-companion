@@ -2,6 +2,15 @@
 
 > 以下功能**只做过类型检查/单测/打包，没有在游戏内跑过**。请按步骤实测并把结果反馈（哪步成功/失败、报错原文）。
 
+## 常用测试指令（聊天栏，需开启作弊）
+| 类别 | 指令 |
+|---|---|
+| 伙伴 | `/scriptevent ai:summon` 召唤，`ai:dismiss` 解除，`ai:follow` 跟随，`ai:stay` 待命，`ai:status` 状态，`ai:debug on|off` 调试输出 |
+| 建造 | `ai:build house`（含 2 块玻璃，生存需自备）、`ai:build tower`，`ai:cancel` 中断建造/采集，`ai:undo` 撤销上一次建造 |
+| 采集（v0.6.3，未实测） | `ai:gather log|stone|dirt|sand [数量≤64]`；缺料时直接 `ai:build` 会先采再建 |
+| 表情 | `ai:emote happy|shy|surprised|angry|cheeky|neutral`，`ai:mouth 0..6` |
+| 互动 | 右键切换跟随/待命；潜行+右键只戳 |
+
 ## 1. 部署
 **最省事（装过 Git 的话）**：仓库根目录 PowerShell 里依次运行（`git pull` 取最新，脚本自动删旧包、解压、复制到 `development_*_packs`；**脚本未在 Windows 上实测过**）：
 ```powershell
