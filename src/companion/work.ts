@@ -1,6 +1,7 @@
 import { Dimension, Entity, EntityComponentTypes, EquipmentSlot, ItemStack, Player, Vector3, system } from "@minecraft/server";
 import { dbg, errStr } from "../util/debug";
-import { walkY } from "../gather/world";
+import { walkY } from "../perception/grid";
+import { liveSrc } from "../perception/scan";
 
 const SPEED = 0.28;  // blocks per tick while walking to the next spot (~5.6 blocks/s)
 const ARRIVED = 0.4;
@@ -32,7 +33,7 @@ function tick() {
       if (d > ARRIVED) {
         const f = SPEED / d, next = { x: cur.x + (g.pos.x - cur.x) * f, y: cur.y + (g.pos.y - cur.y) * f, z: cur.z + (g.pos.z - cur.z) * f };
         if (g.ground) { // follow the terrain instead of cutting through it: step up/down with the ground under her
-          const gy = walkY(g.dim, Math.floor(next.x), Math.floor(next.z), Math.round(cur.y));
+          const gy = walkY(liveSrc(g.dim), Math.floor(next.x), Math.floor(next.z), Math.round(cur.y));
           if (gy !== null) next.y = cur.y + Math.max(-0.35, Math.min(0.35, gy - cur.y));
         }
         e.setProperty("ai:moving", true);

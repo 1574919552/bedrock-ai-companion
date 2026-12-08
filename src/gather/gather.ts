@@ -1,7 +1,9 @@
 import { ItemStack, EntityComponentTypes, Player, system, world, type Vector3 } from "@minecraft/server";
 import { diggable, dropFor, planGather, type GatherPlan } from "./plan";
 import { isProtected } from "./protect";
-import { RANGE, blockersTo, findTargets, nearManMade, pathClear, stillThere, type Target } from "./world";
+import { blockersTo, nearManMade, pathClear } from "../perception/grid";
+import { findTargets, type Target } from "../perception/targets";
+import { AIR_CELL, Scan, stillThere } from "../perception/scan";
 import { entityOf } from "../companion/companion";
 
 const MINE_TICKS: Record<string, number> = { log: 14, stone: 20, dirt: 8, sand: 8, dig: 12 };
@@ -39,8 +41,9 @@ export function startGather(p: Player, plan: GatherPlan, hooks: GatherHooks, don
   const cnt = (k: string) => Math.min(need[k], pool.filter((t) => t.kind === k).length);
   const want = plan.logs + plan.stone + plan.dirt + plan.sand;
   const cx = Math.floor(origin.x);
-  let scanX = cx - RANGE, scanned = false;
-  const SLICE = 3;                                         // columns of x per tick: the scan is spread over ~11 ticks, no lag spike
+  const scan = new Scan(dim, origin);                      // copies the surroundings into memory over a few ticks (no lag spike); every later look-up is free
+  let scanned = false;
+  const src = scan.snap.src;
   hooks.start?.(p);
   const afterScan = () => {
     scanned = true;
@@ -62,9 +65,9 @@ export function startGather(p: Player, plan: GatherPlan, hooks: GatherHooks, don
       if (best < 0) return undefined;
       const [t] = pool.splice(best, 1);
       if (!stillThere(dim, t) || isProtected(t.at.x, t.at.y, t.at.z)) continue;
-      if (nearManMade(dim, t.at)) continue;                                      // next to somebody's build
-      if (!pathClear(dim, at, t.stand)) continue;                               // would have to tunnel to get there
-      if (!blockersTo(dim, t.stand, t.at).every((c) => diggable(dim.getBlock(c)?.typeId ?? "") && !isProtected(c.x, c.y, c.z))) continue; // something that is not natural terrain is in the way
+      if (nearManMade(src, t.at)) continue;                                      // next to somebody's build
+      if (!pathClear(src, at, t.stand)) continue;                               // would have to tunnel to get there
+      if (!blockersTo(src, t.stand, t.at).every((c) => diggable(src(c.x, c.y, c.z)?.id ?? "") && !isProtected(c.x, c.y, c.z))) continue; // something that is not natural terrain is in the way
       return t;
     }
   };
@@ -81,10 +84,9 @@ export function startGather(p: Player, plan: GatherPlan, hooks: GatherHooks, don
   const handle = system.runInterval(() => {
     if (!p.isValid) { system.clearRun(handle); jobs.delete(p.id); return; }
     if (!scanned) {
-      const to = Math.min(scanX + SLICE - 1, cx + RANGE);
-      for (const k of wanted) pool.push(...findTargets(dim, origin, k, 600, scanX, to));
-      scanX = to + 1;
-      if (scanX > cx + RANGE) { afterScan(); if (pool.length === 0) { system.clearRun(handle); jobs.delete(p.id); p.sendMessage("§cNothing to gather nearby. Put the materials in your inventory."); hooks.end?.(p); done(false); } }
+      if (scan.step()) {
+        for (const k of wanted) pool.push(...findTargets(src, origin, k, isProtected));
+        afterScan(); if (pool.length === 0) { system.clearRun(handle); jobs.delete(p.id); p.sendMessage("§cNothing to gather nearby. Put the materials in your inventory."); hooks.end?.(p); done(false); } }
       return;
     }
     if (!cur) {
@@ -97,7 +99,7 @@ export function startGather(p: Player, plan: GatherPlan, hooks: GatherHooks, don
     if (++waited > GIVE_UP) { cur = undefined; goal = undefined; return; }
     if (!hooks.walk(p, cur.stand, cur.at)) return;
     if (cur.kind !== "dig" && swing === 0) { // like a player: dig out whatever is in front of the block first
-      const [blocker] = blockersTo(dim, cur.stand, cur.at);
+      const [blocker] = blockersTo(src, cur.stand, cur.at);
       if (blocker) { goal = cur; cur = { at: blocker, stand: cur.stand, kind: "dig" }; waited = 0; return; }
     }
     if (++swing < MINE_TICKS[cur.kind]) {
@@ -106,6 +108,7 @@ export function startGather(p: Player, plan: GatherPlan, hooks: GatherHooks, don
     }
     const b = dim.getBlock(cur.at);
     if (b) {
+      scan.snap.set(cur.at.x, cur.at.y, cur.at.z, AIR_CELL); // she sees the hole she just made
       dim.spawnParticle("minecraft:villager_happy", { x: cur.at.x + 0.5, y: cur.at.y + 0.8, z: cur.at.z + 0.5 });
       if (cur.kind === "dig") { const d = dropFor(b.typeId); b.setType("minecraft:air"); if (d) give(p, d, 1); }
       else { b.setType("minecraft:air"); got[cur.kind]++; }
