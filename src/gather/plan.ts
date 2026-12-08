@@ -54,7 +54,8 @@ export const hasWork = (p: GatherPlan) => p.logs > 0 || p.stone > 0 || p.dirt > 
 export function dropFor(id: string): string | null {
   if (id === "minecraft:grass_block" || id === "minecraft:dirt_with_roots" || id === "minecraft:podzol" || id === "minecraft:mycelium") return "minecraft:dirt";
   if (id === "minecraft:stone") return "minecraft:cobblestone";
-  if (/leaves|glass|ice|bedrock|barrier|portal|tallgrass|short_grass|tall_grass|fern|vine|snow_layer|double_plant|flower|poppy|dandelion/.test(id)) return null;
+  if (/tallgrass|short_grass|tall_grass|double_plant/.test(id)) return "minecraft:wheat_seeds"; // like vanilla: seeds now and then (the caller rolls the chance)
+  if (/leaves|glass|ice|bedrock|barrier|portal|fern|vine|snow_layer/.test(id)) return null;
   return id;
 }
 

@@ -117,7 +117,7 @@ export function startGather(p: Player, plan: GatherPlan, hooks: GatherHooks, don
     if (b) {
       scan.snap.set(cur.at.x, cur.at.y, cur.at.z, AIR_CELL); // she sees the hole she just made
       dim.spawnParticle("minecraft:villager_happy", { x: cur.at.x + 0.5, y: cur.at.y + 0.8, z: cur.at.z + 0.5 });
-      if (cur.kind === "dig") { const d = dropFor(b.typeId); b.setType("minecraft:air"); if (d) give(p, d, 1); }
+      if (cur.kind === "dig") { const d = dropFor(b.typeId); b.setType("minecraft:air"); if (d && (d !== "minecraft:wheat_seeds" || Math.random() < 0.125)) give(p, d, 1); }
       else { b.setType("minecraft:air"); got[cur.kind]++; }
       dim.playSound("random.pop", p.location);
     }
