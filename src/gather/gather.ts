@@ -53,7 +53,7 @@ export function startGather(p: Player, plan: GatherPlan, hooks: GatherHooks, don
   const got = { log: 0, stone: 0, dirt: 0, sand: 0 };
   let cur: Target | undefined, goal: Target | undefined, swing = 0, waited = 0;
   let at: Vector3 = origin;                               // where she stands now (for choosing the next block)
-  const floorY = Math.floor(origin.y) - 1;                  // she never digs herself more than one block below where she started
+  const floorY = Math.floor(origin.y);                      // she never steps lower than where she started: the follow AI cannot climb out of a pit
   /** Next block: closest to where she is, still needed, not somebody's build, with a stand she can walk to AND walk back out of (checked on the current snapshot, so holes she dug count). */
   const pickNext = (): Target | undefined => {
     const order = pool.map((t, i) => ({ t, i, d: Math.hypot(t.at.x - at.x, t.at.z - at.z) + Math.abs(t.at.y - at.y) * 1.5 + (t.kind === "log" ? t.at.y * 0.05 : 0) })).sort((a, b) => a.d - b.d);
@@ -80,6 +80,8 @@ export function startGather(p: Player, plan: GatherPlan, hooks: GatherHooks, don
     if (full) for (const [id, n] of plan.give) give(p, id, n);
     else { if (planks) give(p, "minecraft:oak_planks", planks); if (got.stone) give(p, "minecraft:cobblestone", got.stone); if (got.dirt) give(p, "minecraft:dirt", got.dirt); if (got.sand) give(p, "minecraft:sand", got.sand); }
     p.sendMessage(`§aGathered ${got.log} logs (${planks} planks) and ${got.stone} stone, ${got.dirt} dirt, ${got.sand} sand${full ? "" : " (not everything)"}.`);
+    const body = entityOf(p);
+    if (body?.isValid && !pathClear(src, at, origin)) { try { body.teleport(origin, { dimension: dim }); } catch { /* ignore */ } } // cannot walk back to where she started: put her there
     hooks.end?.(p);
     done(ok && full);
   };
