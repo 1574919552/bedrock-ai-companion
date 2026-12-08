@@ -1,10 +1,11 @@
 import { Dimension, Entity, EntityComponentTypes, EquipmentSlot, ItemStack, Player, Vector3, system } from "@minecraft/server";
 import { dbg, errStr } from "../util/debug";
+import { walkY } from "../gather/world";
 
 const SPEED = 0.28;  // blocks per tick while walking to the next spot (~5.6 blocks/s)
 const ARRIVED = 0.4;
 
-interface Goal { pos: Vector3; facing: Vector3; dim: Dimension; lastFacing?: string }
+interface Goal { pos: Vector3; facing: Vector3; dim: Dimension; lastFacing?: string; ground?: boolean }
 const goals = new Map<string, Goal>();   // entity id -> where she is walking to / standing while she works
 const holding = new Map<string, string>();
 const entities = new Map<string, Entity>();
@@ -30,6 +31,10 @@ function tick() {
       if (d > 24) { e.teleport(g.pos, { dimension: g.dim, facingLocation: g.facing }); continue; }
       if (d > ARRIVED) {
         const f = SPEED / d, next = { x: cur.x + (g.pos.x - cur.x) * f, y: cur.y + (g.pos.y - cur.y) * f, z: cur.z + (g.pos.z - cur.z) * f };
+        if (g.ground) { // follow the terrain instead of cutting through it: step up/down with the ground under her
+          const gy = walkY(g.dim, Math.floor(next.x), Math.floor(next.z), Math.round(cur.y));
+          if (gy !== null) next.y = cur.y + Math.max(-0.35, Math.min(0.35, gy - cur.y));
+        }
         e.setProperty("ai:moving", true);
         e.teleport(next, { dimension: g.dim, facingLocation: d > 1 ? g.pos : g.facing }); // look where she walks, then at the work
         g.lastFacing = undefined;
@@ -57,12 +62,12 @@ function hold(p: Player, e: Entity, id: string) {
 }
 
 /** Walk to `stand` (or jump there when `snap`), face `target`, show the arm-swing animation. True once she is in place. */
-export function workAt(p: Player, e: Entity, stand: Vector3, target: Vector3, holdId: string, snap = false): boolean {
+export function workAt(p: Player, e: Entity, stand: Vector3, target: Vector3, holdId: string, snap = false, ground = false): boolean {
   entities.set(e.id, e);
   loop ??= system.runInterval(tick, 1);
   e.setProperty("ai:building", true);
   hold(p, e, holdId);
-  const g: Goal = { pos: stand, facing: target, dim: p.dimension };
+  const g: Goal = { pos: stand, facing: target, dim: p.dimension, ground };
   goals.set(e.id, g);
   if (snap) { e.teleport(stand, { dimension: g.dim, facingLocation: target }); return true; }
   return !stunned.has(e.id) && len(e.location, stand) <= ARRIVED;

@@ -10,7 +10,7 @@ import { registerGather, startGather, type GatherHooks } from "./gather/gather";
 system.run(() => {
   registerCompanion();
   const gatherHooks: GatherHooks = {
-    walk: (p, stand, target) => moveNear(p, stand, target, ""),
+    walk: (p, stand, target) => moveNear(p, stand, target, "", false, true),
     start: (p) => { say(p, "gatherStart"); },
     end: (p) => { resumeAfterJob(p); },
   };
@@ -22,5 +22,5 @@ system.run(() => {
     onStep: moveNear,
     onEnd: (player) => { resumeAfterJob(player); say(player, "buildEnd"); const e = entityOf(player); if (e) emote(e, "happy", 80); },
   });
-  world.sendMessage(`§7[AI Companion] v0.6.3 build ${__BUILD__} loaded. Try /scriptevent ai:summon`);
+  world.sendMessage(`§7[AI Companion] v0.6.4 build ${__BUILD__} loaded. Try /scriptevent ai:summon`);
 });

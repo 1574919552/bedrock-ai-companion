@@ -10,7 +10,7 @@ export interface Target { at: Vector3; stand: Vector3; kind: Kind }
 
 const R = 16, UP = 10, DOWN = 3;
 const NEIGH = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-const walkable = (b: Block | undefined) => !!b && (b.isAir);
+const walkable = (b: Block | undefined) => !!b && (b.isAir || isSoftBlock(b.typeId)); // tall grass and flowers do not stop her
 
 /** A cell where she can stand to reach block `at` (feet cell, air above, solid below). null if none. */
 export function standFor(dim: Dimension, at: Vector3): Vector3 | null {
@@ -60,18 +60,27 @@ export function stillThere(dim: Dimension, t: Target): boolean {
 
 const isSolid = (b: Block | undefined) => !!b && !b.isAir && !b.isLiquid && !isSoftBlock(b.typeId);
 
-/** Can she walk the straight line from `a` to `b` without going through blocks (feet and head cells free)? Climbs at most 1 block per step. */
+/** Feet y she can stand at in column (x, z) when coming from feet level `fromY`: same level, one step up, or down up to 3. null = blocked. */
+export function walkY(dim: Dimension, x: number, z: number, fromY: number): number | null {
+  for (const dy of [0, 1, -1, -2, -3]) {
+    const y = fromY + dy;
+    const feet = dim.getBlock({ x, y, z }), head = dim.getBlock({ x, y: y + 1, z }), floor = dim.getBlock({ x, y: y - 1, z });
+    if (!feet || !head || !floor) return null;
+    if (!isSolid(feet) && !isSolid(head) && !feet.isLiquid && isSolid(floor)) return y;
+  }
+  return null;
+}
+
+/** Can she walk from `a` to `b` over the ground (steps up one block, drops down), without going through blocks? */
 export function pathClear(dim: Dimension, a: Vector3, b: Vector3): boolean {
   const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) * 2));
-  let lastY = Math.floor(a.y);
+  let y = Math.floor(a.y);
   for (let i = 1; i <= n; i++) {
-    const t = i / n, x = Math.floor(a.x + (b.x - a.x) * t), z = Math.floor(a.z + (b.z - a.z) * t);
-    let y = Math.floor(a.y + (b.y - a.y) * t);
-    if (Math.abs(y - lastY) > 1) y = lastY + Math.sign(y - lastY);
-    lastY = y;
-    if (isSolid(dim.getBlock({ x, y, z })) || isSolid(dim.getBlock({ x, y: y + 1, z }))) return false;
+    const t = i / n, next = walkY(dim, Math.floor(a.x + (b.x - a.x) * t), Math.floor(a.z + (b.z - a.z) * t), y);
+    if (next === null) return false;
+    y = next;
   }
-  return true;
+  return Math.abs(y - Math.floor(b.y)) <= 1;
 }
 
 /** Solid blocks between her eyes (standing at `stand`) and the target block, nearest first: she has to dig these out first. */

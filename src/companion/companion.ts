@@ -41,10 +41,10 @@ export function sendTo(p: Player, loc: Vector3) {
 }
 
 /** While building: walk to `stand` (outside the walls, on the scaffold), face `target`, hold the block. True once she is in place. */
-export function moveNear(p: Player, stand: Vector3, target: Vector3, holding = "", snap = false): boolean {
+export function moveNear(p: Player, stand: Vector3, target: Vector3, holding = "", snap = false, ground = false): boolean {
   const c = companions.get(p.id);
   if (!c?.entity.isValid) return true; // no companion: do not block the build
-  try { return workAt(p, c.entity, stand, target, holding, snap); }
+  try { return workAt(p, c.entity, stand, target, holding, snap, ground); }
   catch (e) { dbg(p, `moveNear failed: ${errStr(e)}`, "mv", 5); return true; }
 }
 
