@@ -2,7 +2,7 @@ import { ItemStack, EntityComponentTypes, Player, system, world, type Vector3 } 
 import { diggable, dropFor, planGather, type GatherPlan } from "./plan";
 import { isProtected } from "./protect";
 import { blockersTo, nearManMade, pathClear, standCandidates } from "../perception/grid";
-import { MATCH, findTargets, type Target } from "../perception/targets";
+import { MATCH, findTargets, sweepOrder, type Target } from "../perception/targets";
 import { AIR_CELL, Scan, stillThere } from "../perception/scan";
 import { entityOf } from "../companion/companion";
 
@@ -54,9 +54,9 @@ export function startGather(p: Player, plan: GatherPlan, hooks: GatherHooks, don
   let cur: Target | undefined, goal: Target | undefined, swing = 0, waited = 0;
   let at: Vector3 = origin;                               // where she stands now (for choosing the next block)
   const floorY = Math.floor(origin.y);                      // she never steps lower than where she started: the follow AI cannot climb out of a pit
-  /** Next block: closest to where she is, still needed, not somebody's build, with a stand she can walk to AND walk back out of (checked on the current snapshot, so holes she dug count). */
+  /** Next block in digging order, still needed, not somebody's build, with a stand she can walk to AND walk back out of (checked on the current snapshot, so holes she dug count). */
   const pickNext = (): Target | undefined => {
-    const order = pool.map((t, i) => ({ t, i, d: Math.hypot(t.at.x - at.x, t.at.z - at.z) + Math.abs(t.at.y - at.y) * 1.5 + (t.kind === "log" ? t.at.y * 0.05 : 0) })).sort((a, b) => a.d - b.d);
+    const order = pool.map((t, i) => ({ t, i }));            // pool is already in digging order (trees, then tidy patches)
     const drop = new Set<number>();
     let found: Target | undefined;
     for (const { t, i } of order) {
@@ -89,7 +89,10 @@ export function startGather(p: Player, plan: GatherPlan, hooks: GatherHooks, don
     if (!p.isValid) { system.clearRun(handle); jobs.delete(p.id); return; }
     if (!scanned) {
       if (scan.step()) {
-        for (const k of wanted) pool.push(...findTargets(src, origin, k, isProtected));
+        for (const k of wanted) { // logs: nearest tree first; surface blocks: a tidy patch dug row by row
+          const found = findTargets(src, origin, k, isProtected);
+          pool.push(...(k === "log" ? found : sweepOrder(found, need[k] + Math.ceil(need[k] * 0.3) + 2)));
+        }
         afterScan(); if (pool.length === 0) { system.clearRun(handle); jobs.delete(p.id); p.sendMessage("§cNothing to gather nearby. Put the materials in your inventory."); hooks.end?.(p); done(false); } }
       return;
     }

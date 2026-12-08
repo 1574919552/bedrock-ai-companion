@@ -22,5 +22,5 @@ system.run(() => {
     onStep: moveNear,
     onEnd: (player) => { resumeAfterJob(player); say(player, "buildEnd"); const e = entityOf(player); if (e) emote(e, "happy", 80); },
   });
-  world.sendMessage(`§7[AI Companion] v0.6.9 build ${__BUILD__} loaded. Try /scriptevent ai:summon`);
+  world.sendMessage(`§7[AI Companion] v0.6.10 build ${__BUILD__} loaded. Try /scriptevent ai:summon`);
 });

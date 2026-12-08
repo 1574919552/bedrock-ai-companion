@@ -36,3 +36,14 @@ export function findTargets(src: Src, c: V3, kind: Kind, isProtected: (x: number
   found.sort((a, b) => d(a) - d(b) || a.at.y - b.at.y);
   return found.slice(0, limit);
 }
+
+/** Tidy digging order for surface blocks: a compact square-ish patch around the closest block (the `count` nearest by Chebyshev distance),
+ *  taken row by row, every other row reversed. The result is a flat shallow pit, not a winding ditch. */
+export function sweepOrder(cands: Target[], count: number): Target[] {
+  if (cands.length === 0) return [];
+  const a = cands[0].at;
+  const cheb = (t: Target) => Math.max(Math.abs(t.at.x - a.x), Math.abs(t.at.z - a.z));
+  const patch = [...cands].sort((p, q) => cheb(p) - cheb(q) || Math.hypot(p.at.x - a.x, p.at.z - a.z) - Math.hypot(q.at.x - a.x, q.at.z - a.z)).slice(0, count);
+  const rows = [...new Set(patch.map((t) => t.at.z))].sort((p, q) => p - q);
+  return rows.flatMap((z, i) => patch.filter((t) => t.at.z === z).sort((p, q) => (i % 2 === 0 ? p.at.x - q.at.x : q.at.x - p.at.x)));
+}

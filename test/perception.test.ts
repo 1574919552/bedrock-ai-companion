@@ -70,3 +70,14 @@ test("she must be able to walk back out: a 2-deep pit is not a valid stand", () 
   assert.equal(pathClear(s.src, from, { x: 3.5, y: 0, z: 0.5 }), true);
   assert.equal(pathClear(s.src, { x: 3.5, y: 0, z: 0.5 }, from), true);     // and back out
 });
+test("sweepOrder digs a compact patch row by row, alternating direction", async () => {
+  const { sweepOrder } = await import("../src/perception/targets.ts");
+  const c = [];
+  for (let x = 0; x < 10; x++) for (let z = 0; z < 10; z++) c.push({ at: { x, y: 0, z }, stand: { x, y: 1, z }, kind: "dirt" as const });
+  c.sort((p, q) => Math.hypot(p.at.x, p.at.z) - Math.hypot(q.at.x, q.at.z));
+  const o = sweepOrder(c, 16);
+  assert.equal(o.length, 16);
+  assert.ok(o.every((t) => t.at.x < 4 && t.at.z < 4));                    // a 4x4 patch, not a diagonal ditch
+  assert.deepEqual(o.slice(0, 4).map((t) => t.at.x), [0, 1, 2, 3]);       // row 0 forward
+  assert.deepEqual(o.slice(4, 8).map((t) => t.at.x), [3, 2, 1, 0]);       // row 1 back
+});
