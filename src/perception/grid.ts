@@ -50,14 +50,17 @@ export function pathClear(src: Src, a: V3, b: V3): boolean {
 }
 
 const NEIGH = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-/** A spot to stand and reach block `at`: next to it, feet 1 above to 3 below its level, solid floor. null if none. */
-export function standFor(src: Src, at: V3): V3 | null {
+/** Every spot to stand and reach block `at`: next to it, feet 1 above to 3 below its level, solid floor. */
+export function standCandidates(src: Src, at: V3): V3[] {
+  const out: V3[] = [];
   for (const [dx, dz] of NEIGH) for (const dy of [0, 1, -1, -2, -3]) {
     const f = { x: at.x + dx, y: at.y + dy, z: at.z + dz };
-    if (passable(src(f.x, f.y, f.z)) && passable(src(f.x, f.y + 1, f.z)) && isSolid(src(f.x, f.y - 1, f.z))) return { x: f.x + 0.5, y: f.y, z: f.z + 0.5 };
+    if (passable(src(f.x, f.y, f.z)) && passable(src(f.x, f.y + 1, f.z)) && isSolid(src(f.x, f.y - 1, f.z))) out.push({ x: f.x + 0.5, y: f.y, z: f.z + 0.5 });
   }
-  return null;
+  return out;
 }
+/** First spot from `standCandidates` (null if none). */
+export const standFor = (src: Src, at: V3): V3 | null => standCandidates(src, at)[0] ?? null;
 
 /** Has the block at least one open side (so it can be seen / reached from outside)? */
 export function exposed(src: Src, x: number, y: number, z: number): boolean {

@@ -60,3 +60,13 @@ test("findTargets: exposed stone on a flat stone floor, closest first; trees nee
   s.set(6, 5, 6, mk("minecraft:oak_leaves"));
   assert.ok(findTargets(s.src, { x: 0.5, y: 1, z: 0.5 }, "log", () => false).length >= 1);
 });
+test("she must be able to walk back out: a 2-deep pit is not a valid stand", () => {
+  const s = world();
+  s.set(3, 0, 0, AIR); s.set(3, -1, 0, AIR);               // pit 2 deep
+  const from = { x: 0.5, y: 1, z: 0.5 };
+  assert.equal(pathClear(s.src, from, { x: 3.5, y: -1, z: 0.5 }), true);    // dropping in is possible ...
+  assert.equal(pathClear(s.src, { x: 3.5, y: -1, z: 0.5 }, from), false);   // ... but she could not climb out (2 high): gather checks both directions
+  s.set(3, -1, 0, mk("minecraft:dirt"));                   // 1 deep
+  assert.equal(pathClear(s.src, from, { x: 3.5, y: 0, z: 0.5 }), true);
+  assert.equal(pathClear(s.src, { x: 3.5, y: 0, z: 0.5 }, from), true);     // and back out
+});

@@ -1,8 +1,8 @@
 import { ItemStack, EntityComponentTypes, Player, system, world, type Vector3 } from "@minecraft/server";
 import { diggable, dropFor, planGather, type GatherPlan } from "./plan";
 import { isProtected } from "./protect";
-import { blockersTo, nearManMade, pathClear } from "../perception/grid";
-import { findTargets, type Target } from "../perception/targets";
+import { blockersTo, nearManMade, pathClear, standCandidates } from "../perception/grid";
+import { MATCH, findTargets, type Target } from "../perception/targets";
 import { AIR_CELL, Scan, stillThere } from "../perception/scan";
 import { entityOf } from "../companion/companion";
 
@@ -53,23 +53,25 @@ export function startGather(p: Player, plan: GatherPlan, hooks: GatherHooks, don
   const got = { log: 0, stone: 0, dirt: 0, sand: 0 };
   let cur: Target | undefined, goal: Target | undefined, swing = 0, waited = 0;
   let at: Vector3 = origin;                               // where she stands now (for choosing the next block)
-  /** Next block: the closest one to where she is, from a kind that is still needed, with a free walk and nothing of yours in the way. */
+  const floorY = Math.floor(origin.y) - 1;                  // she never digs herself more than one block below where she started
+  /** Next block: closest to where she is, still needed, not somebody's build, with a stand she can walk to AND walk back out of (checked on the current snapshot, so holes she dug count). */
   const pickNext = (): Target | undefined => {
-    for (;;) {
-      let best = -1, bd = Infinity;
-      pool.forEach((t, i) => {
-        if (got[t.kind as typeof KINDS[number]] >= need[t.kind]) return;
-        const d = Math.hypot(t.stand.x - at.x, t.stand.z - at.z) + Math.abs(t.stand.y - at.y) * 1.5 + (t.kind === "log" ? t.at.y * 0.05 : 0);
-        if (d < bd) { bd = d; best = i; }
-      });
-      if (best < 0) return undefined;
-      const [t] = pool.splice(best, 1);
-      if (!stillThere(dim, t) || isProtected(t.at.x, t.at.y, t.at.z)) continue;
-      if (nearManMade(src, t.at)) continue;                                      // next to somebody's build
-      if (!pathClear(src, at, t.stand)) continue;                               // would have to tunnel to get there
-      if (!blockersTo(src, t.stand, t.at).every((c) => diggable(src(c.x, c.y, c.z)?.id ?? "") && !isProtected(c.x, c.y, c.z))) continue; // something that is not natural terrain is in the way
-      return t;
+    const order = pool.map((t, i) => ({ t, i, d: Math.hypot(t.at.x - at.x, t.at.z - at.z) + Math.abs(t.at.y - at.y) * 1.5 + (t.kind === "log" ? t.at.y * 0.05 : 0) })).sort((a, b) => a.d - b.d);
+    const drop = new Set<number>();
+    let found: Target | undefined;
+    for (const { t, i } of order) {
+      if (got[t.kind as typeof KINDS[number]] >= need[t.kind]) { drop.add(i); continue; }
+      const cell = src(t.at.x, t.at.y, t.at.z);
+      if (!cell || !MATCH[t.kind](cell.id) || isProtected(t.at.x, t.at.y, t.at.z) || nearManMade(src, t.at)) { drop.add(i); continue; } // gone, protected or next to a build: never again
+      const stand = standCandidates(src, t.at)
+        .filter((s) => s.y >= floorY && pathClear(src, at, s) && pathClear(src, s, at) // walk in and back out
+          && blockersTo(src, s, t.at).every((c) => diggable(src(c.x, c.y, c.z)?.id ?? "") && !isProtected(c.x, c.y, c.z))) // only natural terrain in the way
+        .sort((a, b) => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z))[0];
+      if (!stand) continue;                                    // unreachable from here, maybe reachable from the next spot: keep it
+      drop.add(i); found = { ...t, stand }; break;
     }
+    for (let i = pool.length - 1; i >= 0; i--) if (drop.has(i)) pool.splice(i, 1);
+    return found;
   };
   const finish = (ok: boolean) => {
     system.clearRun(handle); jobs.delete(p.id);
