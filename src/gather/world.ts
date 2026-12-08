@@ -14,7 +14,7 @@ const walkable = (b: Block | undefined) => !!b && (b.isAir || isSoftBlock(b.type
 
 /** A cell where she can stand to reach block `at` (feet cell, air above, solid below). null if none. */
 export function standFor(dim: Dimension, at: Vector3): Vector3 | null {
-  for (const [dx, dz] of NEIGH) for (const dy of [0, -1, -2, -3]) {
+  for (const [dx, dz] of NEIGH) for (const dy of [0, 1, -1, -2, -3]) {
     const f = { x: at.x + dx, y: at.y + dy, z: at.z + dz };
     const feet = dim.getBlock(f), head = dim.getBlock({ ...f, y: f.y + 1 }), floor = dim.getBlock({ ...f, y: f.y - 1 });
     if (walkable(feet) && walkable(head) && floor && !floor.isAir && !floor.isLiquid) return { x: f.x + 0.5, y: f.y, z: f.z + 0.5 };
