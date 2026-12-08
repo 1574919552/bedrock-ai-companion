@@ -5,7 +5,7 @@
 ## 常用测试指令（聊天栏，需开启作弊）
 | 类别 | 指令 |
 |---|---|
-| 伙伴 | `/scriptevent ai:summon` 召唤，`ai:dismiss` 解除，`ai:follow` 跟随，`ai:stay` 待命，`ai:status` 状态，`ai:debug on|off` 调试输出 |
+| 伙伴 | `/scriptevent ai:version` 显示版本号，`/scriptevent ai:summon` 召唤，`ai:dismiss` 解除，`ai:follow` 跟随，`ai:stay` 待命，`ai:status` 状态，`ai:debug on|off` 调试输出 |
 | 建造 | `ai:build house`（含 2 块玻璃，生存需自备）、`ai:build tower`，`ai:cancel` 中断建造/采集，`ai:undo` 撤销上一次建造 |
 | 采集（v0.6.3，未实测） | `ai:gather log|stone|dirt|sand [数量≤64]`；缺料时直接 `ai:build` 会先采再建 |
 | 表情 | `ai:emote happy|shy|surprised|angry|cheeky|neutral`，`ai:mouth 0..6` |
