@@ -53,7 +53,7 @@ export function startGather(p: Player, plan: GatherPlan, hooks: GatherHooks, don
   const got = { log: 0, stone: 0, dirt: 0, sand: 0 };
   let cur: Target | undefined, goal: Target | undefined, swing = 0, waited = 0;
   let at: Vector3 = origin;                               // where she stands now (for choosing the next block)
-  const floorY = Math.floor(origin.y);                      // she never steps lower than where she started: the follow AI cannot climb out of a pit
+  const floorY = Math.floor(origin.y) - 1;                  // at most one block below where she started (the hole she just dug); she must be able to step back out, see pathClear below
   /** Next block in digging order, still needed, not somebody's build, with a stand she can walk to AND walk back out of (checked on the current snapshot, so holes she dug count). */
   const pickNext = (): Target | undefined => {
     const order = pool.map((t, i) => ({ t, i }));            // pool is already in digging order (trees, then tidy patches)
