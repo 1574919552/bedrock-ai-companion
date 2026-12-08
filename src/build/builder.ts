@@ -6,7 +6,7 @@ import { Scaffold } from "./scaffold";
 import { countItems, isCreative, takeOne } from "./inventory";
 import { fitOrigin, foundation } from "./terrain";
 import { markBuilt } from "../gather/protect";
-import { hasWork, planGather, type GatherPlan } from "../gather/plan";
+import { hasWork, isLog, planGather, type GatherPlan } from "../gather/plan";
 
 const PER_TICK = 40;      // block writes per tick (undo only)
 const STEP_TICKS = 3;     // pause between two placed blocks (ticks)
@@ -57,6 +57,14 @@ export function startBuild(p: Player, input: unknown, hooks: BuildHooks = {}, ga
   const all = [...foundation(dim, origin, r.writes), ...r.writes];
   const bounds = boundsOf(all);
   const writes = buildOrderBySide(all, bounds);
+  // Trees in the way: leaves are cleared before building (restored by ai:undo); a trunk inside the building box means "move".
+  const leaves: Vector3[] = [];
+  for (let x = bounds.minX - 1; x <= bounds.maxX + 1; x++) for (let z = bounds.minZ - 1; z <= bounds.maxZ + 1; z++) for (let y = 0; y <= bounds.maxY + 1; y++) {
+    const b = dim.getBlock({ x: origin.x + x, y: origin.y + y, z: origin.z + z });
+    if (!b) continue;
+    if (b.typeId.endsWith("_leaves")) leaves.push({ x: b.x, y: b.y, z: b.z });
+    else if (isLog(b.typeId) && x >= bounds.minX && x <= bounds.maxX && z >= bounds.minZ && z <= bounds.maxZ) { p.sendMessage(`§cA tree trunk is in the way at ${b.x} ${b.y} ${b.z}. Move a few blocks away and try again.`); return false; }
+  }
   const free = isCreative(p);
   const first = standCell(bounds, writes[0]);
   const scaffold = new Scaffold(dim, p, origin.x + first.x, origin.z + first.z, origin.y, free);
@@ -77,6 +85,8 @@ export function startBuild(p: Player, input: unknown, hooks: BuildHooks = {}, ga
   }
   const name = (input as Blueprint).name ?? "blueprint";
   const snaps: Snap[] = [];
+  for (const l of leaves) { const b = dim.getBlock(l); if (b) { snaps.push({ x: b.x, y: b.y, z: b.z, perm: b.permutation }); try { b.setType("minecraft:air"); } catch { /* ignore */ } } }
+  if (leaves.length > 0) p.sendMessage(`§7Cleared ${leaves.length} leaf blocks in the way.`);
   p.sendMessage(`§aBuilding ${name} (${writes.length} blocks${free ? ", creative: free" : ""})…`);
   hooks.onStart?.(p, origin);
   const cleanup = () => scaffold.clear(); // cancel / leave: remove what is left at once (she cannot be hurt by the fall)
