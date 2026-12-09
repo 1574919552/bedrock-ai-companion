@@ -2,6 +2,7 @@ import { Entity, Player, Vector3, system, world } from "@minecraft/server";
 import { endWork, stun, workAt } from "./work";
 import { emote, poke, say, setSitting } from "./interact";
 import { FACES, type Emote } from "./emotes";
+import { companionSpot, stepToward, yawOf } from "./flight";
 import { dbg, errStr, isDebug, setDebug } from "../util/debug";
 
 export const COMPANION_TYPE = "ai:whale";
@@ -194,6 +195,22 @@ export function registerCompanion() {
       if (owner) system.runTimeout(() => { summon(owner); system.runTimeout(() => owner.sendMessage("§b[鲸鱼娘] §f哎呀，摔了一跤…不过我没事啦，嘿嘿～"), 5); }, 10);
     }
   });
+
+  // The owner flies (or glides): she flies along beside them instead of falling behind on the ground.
+  system.runInterval(() => {
+    for (const [ownerId, c] of companions) {
+      if (!c.entity.isValid || c.mode !== "follow" || c.resume) continue;
+      const owner = world.getAllPlayers().find((pl) => pl.id === ownerId);
+      if (!owner || !(owner.isFlying || owner.isGliding) || owner.dimension.id !== c.entity.dimension.id) continue;
+      try {
+        const dir = owner.getViewDirection(), spot = companionSpot(owner.location, dir);
+        const next = stepToward(c.entity.location, spot);
+        c.entity.teleport(next, { dimension: owner.dimension, rotation: { x: 0, y: yawOf(dir) } });
+        c.entity.setProperty("ai:moving", false);
+        c.lastPos = next;   // she is moving: not "stuck"
+      } catch { /* chunk not loaded for a moment */ }
+    }
+  }, 1);
 
   // After the world (re)loads she is still there but our records are empty: take her back, so building and gathering can drive her.
   world.afterEvents.playerSpawn.subscribe((e) => { if (e.initialSpawn) system.runTimeout(() => { try { companionOf(e.player); } catch { /* left already */ } }, 40); });

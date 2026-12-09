@@ -1,0 +1,19 @@
+// Pure logic: where she hovers when the owner flies. Unit-testable in plain Node.
+export interface P3 { x: number; y: number; z: number }
+
+/** A spot beside the owner (to their right, a little behind), at their height. `dir` = the owner's view direction. */
+export function companionSpot(owner: P3, dir: P3, side = 2, back = 0.5): P3 {
+  const len = Math.hypot(dir.x, dir.z) || 1, fx = dir.x / len, fz = dir.z / len;
+  return { x: owner.x + -fz * side - fx * back, y: owner.y, z: owner.z + fx * side - fz * back };
+}
+
+/** One tween step towards `to`: eases in, never faster than `max` blocks per tick, stops when close. */
+export function stepToward(from: P3, to: P3, max = 0.8, ease = 0.25): P3 {
+  const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z, d = Math.hypot(dx, dy, dz);
+  if (d < 0.05) return to;
+  const f = Math.min(max, d * ease) / d;
+  return { x: from.x + dx * f, y: from.y + dy * f, z: from.z + dz * f };
+}
+
+/** Yaw (degrees) of a view direction, as Minecraft counts it (0 = +z). */
+export const yawOf = (dir: P3) => (Math.atan2(-dir.x, dir.z) * 180) / Math.PI;

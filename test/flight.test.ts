@@ -1,0 +1,21 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { companionSpot, stepToward, yawOf } from "../src/companion/flight.ts";
+
+test("spot is two blocks to the owner's right, same height", () => {
+  const s = companionSpot({ x: 0, y: 80, z: 0 }, { x: 0, y: 0, z: -1 });   // facing north: right is east (+x)
+  assert.ok(Math.abs(s.x - 2) < 1e-9 && s.y === 80 && s.z > 0);            // a little behind (south)
+  const e = companionSpot({ x: 0, y: 80, z: 0 }, { x: 1, y: 0.3, z: 0 });  // facing east: right is south (+z)
+  assert.ok(e.z > 1.9 && e.x < 0);
+});
+test("stepToward eases, caps its speed and arrives", () => {
+  const far = stepToward({ x: 0, y: 0, z: 0 }, { x: 100, y: 0, z: 0 });
+  assert.ok(far.x > 0 && far.x <= 0.8 + 1e-9);
+  const near = stepToward({ x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 });
+  assert.ok(near.x > 0 && near.x < 1);
+  assert.deepEqual(stepToward({ x: 0, y: 0, z: 0 }, { x: 0.01, y: 0, z: 0 }), { x: 0.01, y: 0, z: 0 });
+});
+test("yaw follows Minecraft's convention", () => {
+  assert.ok(Math.abs(yawOf({ x: 0, y: 0, z: 1 })) < 1e-9);          // +z = 0
+  assert.ok(Math.abs(yawOf({ x: -1, y: 0, z: 0 }) - 90) < 1e-9);    // -x = 90 (west)
+});
