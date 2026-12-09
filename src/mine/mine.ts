@@ -1,7 +1,7 @@
 import { Player, system, world, type Vector3 } from "@minecraft/server";
 import { isProtected } from "../gather/protect";
 import { give, type GatherHooks } from "../gather/gather";
-import { blockersTo, feetCell } from "../perception/grid";
+import { blockersTo, feetCell, isSolid } from "../perception/grid";
 import { liveSrc } from "../perception/scan";
 import { entityOf } from "../companion/companion";
 import { Fishbone, visibleOres, type Leg } from "./fishbone";
@@ -9,7 +9,7 @@ import { BEST_Y, ORE_KINDS, blockDrop, isOre, mineable, oreKind, type OreKind } 
 
 const GIVE_UP = 240;
 export interface MineRequest { ore?: OreKind; count: number; y?: number; len: number; branchLen: number; spacing: number; fast: boolean }
-interface Job { at: Vector3; stand: Vector3; leg?: Leg }
+interface Job { at: Vector3; stand: Vector3; leg?: Leg; via?: Vector3 }
 
 const jobs = new Map<string, { handle: number; stop: () => void }>();
 export const isMining = (p: Player) => jobs.has(p.id);
@@ -46,7 +46,12 @@ export function startMine(p: Player, req: MineRequest, hooks: GatherHooks, done:
       if (isOre(src(o.x, o.y, o.z)?.id ?? "")) return { at: o, stand: center(fb.pos) };
     }
     const leg = fb.next(src, isProtected);
-    return leg ? { at: leg.to, stand: center(leg.from), leg } : undefined;
+    if (!leg) return undefined;
+    const stand = center(leg.from), b = entityOf(p)?.location;
+    const via = leg.kind === "down" && b && b.y - stand.y > 0.5 && Math.hypot(b.x - stand.x, b.z - stand.z) < 1.8 ? { x: stand.x, y: b.y, z: stand.z } : undefined;   // level over the edge first, then drop
+    const up = { x: leg.to.x, y: leg.from.y + 1, z: leg.to.z }, upId = src(up.x, up.y, up.z);
+    if (leg.kind === "down" && upId && isSolid(upId)) return { at: up, stand, via };   // head room above the next step
+    return { at: leg.to, stand, leg, via };
   };
   const handle = system.runInterval(() => {
     if (!p.isValid) { system.clearRun(handle); jobs.delete(p.id); return; }
@@ -56,6 +61,7 @@ export function startMine(p: Player, req: MineRequest, hooks: GatherHooks, done:
       if (!cur) return finish(!req.ore || wanted() >= req.count);
     }
     if (++waited > GIVE_UP) { cur = undefined; if (++fails >= 3) { p.sendMessage("§eShe keeps getting stuck, so she stopped."); finish(false); } return; }
+    if (cur.via) { if (!hooks.walk(p, cur.via, cur.at, false)) return; cur.via = undefined; }
     if (!hooks.walk(p, cur.stand, cur.at)) return;
     const block = dim.getBlock(cur.at);
     if (!block) { cur = undefined; fails++; return; }

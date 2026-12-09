@@ -7,22 +7,22 @@ import { isSolid, nearLiquid, nearManMade, type Src, type V3 } from "../percepti
 export const MAX_DEPTH = 10;                    // never deeper than this below where she started
 export const DIRS: ReadonlyArray<readonly [number, number]> = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
-export interface StairStep { to: V3; head: V3; floor: V3; dir: number }   // to: feet cell after the step (block coords); head: block above it (dug first); dig `to` after
+export interface StairStep { to: V3; head: V3; up: V3; floor: V3; dir: number }   // up: the cell above `head` (dig it too, so she can walk level into the new column and then step down)   // to: feet cell after the step (block coords); head: block above it (dug first); dig `to` after
 const open = (id: string) => id === "minecraft:air";
 
 /** Next step down from `pos` (feet cell, block coords) heading `dir` (0..3; the opposite of `prev` is never used). null = not safe to go that way. */
 export function stairStep(src: Src, pos: V3, dir: number, isProtected: (x: number, y: number, z: number) => boolean, floorLimit: number, can: (id: string) => boolean = diggable): StairStep | null {
   const [dx, dz] = DIRS[dir];
-  const head = { x: pos.x + dx, y: pos.y, z: pos.z + dz }, to = { x: head.x, y: pos.y - 1, z: head.z }, floor = { x: head.x, y: pos.y - 2, z: head.z };
+  const head = { x: pos.x + dx, y: pos.y, z: pos.z + dz }, to = { x: head.x, y: pos.y - 1, z: head.z }, floor = { x: head.x, y: pos.y - 2, z: head.z }, up = { x: head.x, y: pos.y + 1, z: head.z };
   if (to.y < floorLimit) return null;
-  const h = src(head.x, head.y, head.z), t = src(to.x, to.y, to.z), f = src(floor.x, floor.y, floor.z);
-  if (!h || !t || !f) return null;                                     // not loaded
-  if (h.liquid || t.liquid || f.liquid || !isSolid(f)) return null;     // water below, a cave below, or lava: do not
+  const u = src(up.x, up.y, up.z), h = src(head.x, head.y, head.z), t = src(to.x, to.y, to.z), f = src(floor.x, floor.y, floor.z);
+  if (!u || !h || !t || !f) return null;                                     // not loaded
+  if (u.liquid || (isSolid(u) && !can(u.id)) || h.liquid || t.liquid || f.liquid || !isSolid(f)) return null;     // water below, a cave below, or lava: do not
   if (!isSolid(t) || !(open(h.id) || can(h.id)) || !can(t.id)) return null; // ores, buildings, bedrock ... stop here
-  for (const c of [head, to, floor]) {
+  for (const c of [up, head, to, floor]) {
     if (isProtected(c.x, c.y, c.z) || nearManMade(src, c) || nearLiquid(src, c)) return null;
   }
-  return { to, head, floor, dir };
+  return { to, head, up, floor, dir };
 }
 
 /** Choose the next step: keep going the same way if possible, else try the sides (never straight back). */

@@ -3,6 +3,7 @@ import { beginJob, entityOf, moveNear, registerCompanion, resumeAfterJob, sendTo
 import { registerBuilder } from "./build/builder";
 import { emote, say } from "./companion/interact";
 import { registerProtect } from "./gather/protect";
+import { registerSelfTest } from "./selftest/stairs";
 import { registerMine } from "./mine/mine";
 import { registerGather, startGather, type GatherHooks } from "./gather/gather";
 
@@ -11,13 +12,14 @@ import { registerGather, startGather, type GatherHooks } from "./gather/gather";
 system.run(() => {
   registerCompanion();
   const gatherHooks: GatherHooks = {
-    walk: (p, stand, target) => moveNear(p, stand, target, "", false, true),
+    walk: (p, stand, target, ground = true) => moveNear(p, stand, target, "", false, ground),
     start: (p) => { beginJob(p); say(p, "gatherStart"); },
     end: (p) => { resumeAfterJob(p); },
   };
   registerProtect();
   registerGather(gatherHooks);
   registerMine(gatherHooks);
+  registerSelfTest(gatherHooks);
   registerBuilder({
     gather: (p, plan, done) => startGather(p, plan, gatherHooks, done),
     onStart: (player, origin) => { sendTo(player, { x: origin.x + 1, y: origin.y, z: origin.z - 2 }); say(player, "buildStart"); },

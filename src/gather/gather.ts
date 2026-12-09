@@ -2,7 +2,7 @@ import { ItemStack, EntityComponentTypes, Player, system, world, type Vector3 } 
 import { diggable, dropFor, isStone, planGather, type GatherPlan } from "./plan";
 import { MAX_DEPTH, nextStep, type StairStep } from "./stairs";
 import { isProtected } from "./protect";
-import { blockersTo, feetCell, nearLiquid, nearManMade, pathClear, standCandidates } from "../perception/grid";
+import { blockersTo, feetCell, isSolid, nearLiquid, nearManMade, pathClear, standCandidates } from "../perception/grid";
 import { MATCH, findTargets, sweepOrder, type Target } from "../perception/targets";
 import { AIR_CELL, Scan, liveSrc, stillThere } from "../perception/scan";
 import { entityOf } from "../companion/companion";
@@ -13,7 +13,7 @@ const GIVE_UP = 240;      // ticks per block before she skips it (stuck / unreac
 
 export interface GatherHooks {
   /** Walk to `stand` and face `target`; true once she is there. */
-  walk: (p: Player, stand: Vector3, target: Vector3) => boolean;
+  walk: (p: Player, stand: Vector3, target: Vector3, ground?: boolean) => boolean;
   start?: (p: Player) => void;
   end?: (p: Player) => void;
 }
@@ -83,8 +83,13 @@ export function startGather(p: Player, plan: GatherPlan, hooks: GatherHooks, don
     step = nextStep(live, stair.pos, stair.dir, isProtected, Math.floor(origin.y) - MAX_DEPTH) ?? undefined;
     if (!step) return undefined;
     if (!stairsAnnounced) { stairsAnnounced = true; p.sendMessage("§eNot enough stone on the surface, so she digs a staircase down."); }
+    const stand = { x: stair.pos.x + 0.5, y: stair.pos.y, z: stair.pos.z + 0.5 };
+    const b = entityOf(p)?.location;                          // she still stands on the previous step: walk level over the edge first, then drop (no cutting through the corner)
+    const via = b && b.y - stand.y > 0.5 && Math.hypot(b.x - stand.x, b.z - stand.z) < 1.8 ? { x: stand.x, y: b.y, z: stand.z } : undefined;
+    const upCell = live(step.up.x, step.up.y, step.up.z);
+    if (upCell && isSolid(upCell)) return { at: step.up, stand, kind: "dig", via };   // head room above the next step first
     const id = live(step.to.x, step.to.y, step.to.z)?.id ?? "";
-    return { at: step.to, stand: { x: stair.pos.x + 0.5, y: stair.pos.y, z: stair.pos.z + 0.5 }, kind: isStone(id) ? "stone" : "dig" };
+    return { at: step.to, stand, kind: isStone(id) ? "stone" : "dig", via };
   };
   const finish = (ok: boolean) => {
     system.clearRun(handle); jobs.delete(p.id);
@@ -121,6 +126,7 @@ export function startGather(p: Player, plan: GatherPlan, hooks: GatherHooks, don
       if (++fails >= 3) { p.sendMessage("§eShe keeps getting stuck here, so she stopped."); finish(false); }
       return;
     }
+    if (cur.via) { if (!hooks.walk(p, cur.via, cur.at, false)) return; cur.via = undefined; }
     if (!hooks.walk(p, cur.stand, cur.at)) {
       if (waited === 50) { const b = entityOf(p)?.location; p.sendMessage(`§7[diag] stuck walking: ${cur.kind} at ${cur.at.x},${cur.at.y},${cur.at.z} stand ${cur.stand.x.toFixed(1)},${cur.stand.y.toFixed(1)},${cur.stand.z.toFixed(1)} she ${b ? `${b.x.toFixed(2)},${b.y.toFixed(2)},${b.z.toFixed(2)}` : "?"} standCell ${JSON.stringify(liveSrc(dim)(Math.floor(cur.stand.x), Math.floor(cur.stand.y), Math.floor(cur.stand.z))?.id)}/${JSON.stringify(liveSrc(dim)(Math.floor(cur.stand.x), Math.floor(cur.stand.y) - 1, Math.floor(cur.stand.z))?.id)}`); }
       return;
