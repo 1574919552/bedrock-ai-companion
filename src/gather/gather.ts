@@ -1,5 +1,6 @@
 import { ItemStack, EntityComponentTypes, Player, system, world, type Vector3 } from "@minecraft/server";
-import { diggable, dropFor, planGather, type GatherPlan } from "./plan";
+import { diggable, dropFor, isStone, planGather, type GatherPlan } from "./plan";
+import { MAX_DEPTH, nextStep, type StairStep } from "./stairs";
 import { isProtected } from "./protect";
 import { blockersTo, nearLiquid, nearManMade, pathClear, standCandidates } from "../perception/grid";
 import { MATCH, findTargets, sweepOrder, type Target } from "../perception/targets";
@@ -53,6 +54,7 @@ export function startGather(p: Player, plan: GatherPlan, hooks: GatherHooks, don
   const got = { log: 0, stone: 0, dirt: 0, sand: 0 };
   let cur: Target | undefined, goal: Target | undefined, swing = 0, waited = 0, fails = 0;   // fails: blocks in a row she gave up on
   let at: Vector3 = origin;                               // where she stands now (for choosing the next block)
+  let stair: { pos: Vector3; dir?: number } | undefined, step: StairStep | undefined, stairsAnnounced = false;   // digging down: staircase state
   const floorY = Math.floor(origin.y) - 1;                  // at most one block below where she started (the hole she just dug); she must be able to step back out, see pathClear below
   /** Next block in digging order, still needed, not somebody's build, with a stand she can walk to AND walk back out of (checked on the current snapshot, so holes she dug count). */
   const pickNext = (): Target | undefined => {
@@ -73,11 +75,21 @@ export function startGather(p: Player, plan: GatherPlan, hooks: GatherHooks, don
     for (let i = pool.length - 1; i >= 0; i--) if (drop.has(i)) pool.splice(i, 1);
     return found;
   };
+  /** Not enough exposed stone: dig a staircase down (2 blocks per step, always able to walk back up). Stone on the way counts, other blocks go to the owner. */
+  const pickStair = (): Target | undefined => {
+    if (got.stone >= need.stone) return undefined;
+    stair ??= { pos: { x: Math.floor(at.x), y: Math.floor(at.y), z: Math.floor(at.z) } };
+    step = nextStep(src, stair.pos, stair.dir, isProtected, Math.floor(origin.y) - MAX_DEPTH) ?? undefined;
+    if (!step) return undefined;
+    if (!stairsAnnounced) { stairsAnnounced = true; p.sendMessage("§eNot enough stone on the surface, so she digs a staircase down."); }
+    const id = src(step.to.x, step.to.y, step.to.z)?.id ?? "";
+    return { at: step.to, stand: { x: stair.pos.x + 0.5, y: stair.pos.y, z: stair.pos.z + 0.5 }, kind: isStone(id) ? "stone" : "dig" };
+  };
   const finish = (ok: boolean) => {
     system.clearRun(handle); jobs.delete(p.id);
     const planks = got.log * 4;                       // "crafted" on the spot: 1 log -> 4 planks (any wood becomes oak planks)
     const full = got.log >= plan.logs && got.stone >= plan.stone && got.dirt >= plan.dirt && got.sand >= plan.sand;
-    if (full) for (const [id, n] of plan.give) give(p, id, n);
+    if (full) { for (const [id, n] of plan.give) give(p, id, n); if (got.stone > plan.stone) give(p, "minecraft:cobblestone", got.stone - plan.stone); } // stone cleared on the way is hers too
     else { if (planks) give(p, "minecraft:oak_planks", planks); if (got.stone) give(p, "minecraft:cobblestone", got.stone); if (got.dirt) give(p, "minecraft:dirt", got.dirt); if (got.sand) give(p, "minecraft:sand", got.sand); }
     p.sendMessage(`§aGathered ${got.log} logs (${planks} planks) and ${got.stone} stone, ${got.dirt} dirt, ${got.sand} sand${full ? "" : " (not everything)"}.`);
     const body = entityOf(p);
@@ -93,11 +105,11 @@ export function startGather(p: Player, plan: GatherPlan, hooks: GatherHooks, don
           const found = findTargets(src, origin, k, isProtected);
           pool.push(...(k === "log" ? found : sweepOrder(found, need[k] + Math.ceil(need[k] * 0.3) + 2)));
         }
-        afterScan(); if (pool.length === 0) { system.clearRun(handle); jobs.delete(p.id); p.sendMessage("§cNothing to gather nearby. Put the materials in your inventory."); hooks.end?.(p); done(false); } }
+        afterScan(); if (pool.length === 0 && need.stone === 0) { system.clearRun(handle); jobs.delete(p.id); p.sendMessage("§cNothing to gather nearby. Put the materials in your inventory."); hooks.end?.(p); done(false); } }
       return;
     }
     if (!cur) {
-      cur = goal ?? pickNext();
+      cur = goal ?? pickNext() ?? pickStair();
       goal = undefined;
       swing = 0; waited = 0;
       if (!cur) return finish(true);
@@ -121,10 +133,11 @@ export function startGather(p: Player, plan: GatherPlan, hooks: GatherHooks, don
     if (b) {
       scan.snap.set(cur.at.x, cur.at.y, cur.at.z, AIR_CELL); // she sees the hole she just made
       dim.spawnParticle("minecraft:villager_happy", { x: cur.at.x + 0.5, y: cur.at.y + 0.8, z: cur.at.z + 0.5 });
-      if (cur.kind === "dig") { const d = dropFor(b.typeId); b.setType("minecraft:air"); if (d && (d !== "minecraft:wheat_seeds" || Math.random() < 0.125)) give(p, d, 1); }
+      if (cur.kind === "dig") { const stone = isStone(b.typeId), d = dropFor(b.typeId); b.setType("minecraft:air"); if (stone) got.stone++; else if (d && (d !== "minecraft:wheat_seeds" || Math.random() < 0.125)) give(p, d, 1); }
       else { b.setType("minecraft:air"); got[cur.kind]++; }
       dim.playSound("random.pop", p.location);
     }
+    if (step && stair && cur.at === step.to) { stair = { pos: step.to, dir: step.dir }; step = undefined; } // she can step down now
     fails = 0; at = cur.stand; cur = undefined;
   }, 1);
   jobs.set(p.id, { handle, stop: () => finish(false) });
