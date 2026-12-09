@@ -18,6 +18,11 @@ export interface GatherHooks {
   end?: (p: Player) => void;
 }
 
+/** Debug hook (selftest): receives short events about what she is doing. */
+let trace: ((s: string) => void) | undefined;
+export const setTrace = (f?: (s: string) => void) => { trace = f; };
+const v3 = (v: Vector3) => `${Math.floor(v.x)},${Math.floor(v.y)},${Math.floor(v.z)}`;
+
 const jobs = new Map<string, { handle: number; stop: () => void }>();
 export const isGathering = (p: Player) => jobs.has(p.id);
 
@@ -116,6 +121,7 @@ export function startGather(p: Player, plan: GatherPlan, hooks: GatherHooks, don
     }
     if (!cur) {
       cur = goal ?? pickNext() ?? pickStair();
+      if (cur) trace?.(`target ${cur.kind}@${v3(cur.at)} stand ${cur.stand.x.toFixed(1)},${cur.stand.y.toFixed(1)}${cur.via ? " via " + cur.via.y.toFixed(1) : ""}`);
       goal = undefined;
       swing = 0; waited = 0;
       if (!cur) return finish(true);
@@ -126,7 +132,7 @@ export function startGather(p: Player, plan: GatherPlan, hooks: GatherHooks, don
       if (++fails >= 3) { p.sendMessage("§eShe keeps getting stuck here, so she stopped."); finish(false); }
       return;
     }
-    if (cur.via) { if (!hooks.walk(p, cur.via, cur.at, false)) return; cur.via = undefined; }
+    if (cur.via) { if (!hooks.walk(p, cur.via, cur.at, false)) return; trace?.(`via reached for ${cur.kind}@${v3(cur.at)}`); cur.via = undefined; }
     if (!hooks.walk(p, cur.stand, cur.at)) {
       if (waited === 50) { const b = entityOf(p)?.location; p.sendMessage(`§7[diag] stuck walking: ${cur.kind} at ${cur.at.x},${cur.at.y},${cur.at.z} stand ${cur.stand.x.toFixed(1)},${cur.stand.y.toFixed(1)},${cur.stand.z.toFixed(1)} she ${b ? `${b.x.toFixed(2)},${b.y.toFixed(2)},${b.z.toFixed(2)}` : "?"} standCell ${JSON.stringify(liveSrc(dim)(Math.floor(cur.stand.x), Math.floor(cur.stand.y), Math.floor(cur.stand.z))?.id)}/${JSON.stringify(liveSrc(dim)(Math.floor(cur.stand.x), Math.floor(cur.stand.y) - 1, Math.floor(cur.stand.z))?.id)}`); }
       return;
@@ -140,6 +146,7 @@ export function startGather(p: Player, plan: GatherPlan, hooks: GatherHooks, don
       return;
     }
     const b = dim.getBlock(cur.at);
+    trace?.(`dig ${cur.kind}@${v3(cur.at)} (${b?.typeId ?? "?"}) from stand ${cur.stand.x.toFixed(1)},${cur.stand.y.toFixed(1)}`);
     if (b) {
       scan.snap.set(cur.at.x, cur.at.y, cur.at.z, AIR_CELL); // she sees the hole she just made
       dim.spawnParticle("minecraft:villager_happy", { x: cur.at.x + 0.5, y: cur.at.y + 0.8, z: cur.at.z + 0.5 });

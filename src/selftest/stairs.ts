@@ -1,5 +1,5 @@
 import { BlockVolume, Player, system, world, type Dimension, type Vector3 } from "@minecraft/server";
-import { startGather, cancelGather, type GatherHooks } from "../gather/gather";
+import { startGather, cancelGather, setTrace, type GatherHooks } from "../gather/gather";
 import { planGather } from "../gather/plan";
 import { isSolid } from "../perception/grid";
 import { toCell } from "../perception/scan";
@@ -36,17 +36,19 @@ function runOne(p: Player, hooks: GatherHooks, base: Vector3, G: number, s: Scn,
   const e = entityOf(p), start = s.start(base, G);
   if (!e) return finish({ name: s.name, pass: false, info: "no companion (ai:summon first)" });
   e.teleport(start, { dimension: dim });
-  let ticks = 0, clip = 0, firstClip = "", minY = start.y, last = "", over = false, okFlag = false, started = false;
+  const events: string[] = [], trail: string[] = [], first5: string[] = [];
+  setTrace((m) => { events.push(`t${ticks} ${m}`); if (events.length > 8) events.shift(); });
+  let ticks = 0, clip = 0, firstClip = "", clipTrail = "", minY = start.y, last = "", over = false, okFlag = false, started = false;
   const handle = system.runInterval(() => {
     if (!p.isValid || over) { system.clearRun(handle); return; }
     const b = entityOf(p);
     if (!started) return;
     ticks++;
     if (b) {
-      const l = b.location; minY = Math.min(minY, l.y); last = `${l.x.toFixed(1)},${l.y.toFixed(1)},${l.z.toFixed(1)}`;
+      const l = b.location; minY = Math.min(minY, l.y); last = `${l.x.toFixed(1)},${l.y.toFixed(1)},${l.z.toFixed(1)}`; trail.push(`t${ticks} ${last}`); if (ticks <= 5) first5.push(`t${ticks} ${last}`); if (trail.length > 8) trail.shift();
       for (const dy of [0.1, 1.0]) {
         const blk = dim.getBlock({ x: Math.floor(l.x), y: Math.floor(l.y + dy), z: Math.floor(l.z) });
-        if (blk && isSolid(toCell(blk))) { clip++; if (!firstClip) firstClip = `${blk.typeId}@${blk.x},${blk.y},${blk.z} she=${last}`; break; }
+        if (blk && isSolid(toCell(blk))) { clip++; if (!firstClip) { firstClip = `${blk.typeId}@${blk.x},${blk.y},${blk.z} she=${last}`; clipTrail = `trail: ${trail.join(" | ")}\nevents: ${events.join(" | ")}`; } break; }
       }
     }
     if (ticks >= s.maxTicks) { cancelGather(p); }
@@ -54,13 +56,13 @@ function runOne(p: Player, hooks: GatherHooks, base: Vector3, G: number, s: Scn,
   system.runTimeout(() => {
     started = true;
     startGather(p, planGather(new Map([["minecraft:cobblestone", s.need]])), hooks, (ok) => {
-      okFlag = ok; over = true;
+      okFlag = ok; over = true; setTrace(undefined);
       const depth = Math.round(start.y - minY), secs = (ticks / 20).toFixed(0);
       const probs: string[] = [];
       if (!okFlag) probs.push(ticks >= s.maxTicks ? "timed out" : "gather reported failure");
       if (clip > 0) probs.push(`clipped into blocks ${clip} ticks (first: ${firstClip})`);
       if (depth < s.minDepth) probs.push(`only went ${depth} down, wanted ${s.minDepth}`);
-      finish({ name: s.name, pass: probs.length === 0, info: `${probs.join("; ") || "ok"} [depth ${depth}, ${secs}s, last pos ${last}]` });
+      finish({ name: s.name, pass: probs.length === 0, info: `${probs.join("; ") || "ok"} [depth ${depth}, ${secs}s, last pos ${last}]\n§8start (expected y ${start.y}): ${first5.join(" | ")}${clipTrail ? "\n" + clipTrail : ""}` });
     });
   }, 10);
 }
@@ -74,7 +76,8 @@ export function registerSelfTest(hooks: GatherHooks) {
     const home = p.location, dim = p.dimension, G = Math.min(Math.floor(home.y) + 25, 240);
     const base = { x: Math.floor(home.x), y: G, z: Math.floor(home.z) };
     p.sendMessage("§e[selftest] building a sandbox in the sky, this takes about a minute...");
-    p.teleport({ x: base.x + 9.5, y: G + 1, z: base.z + 0.5 }, { dimension: dim });
+    terrain(dim, base.x, base.z, G);                                   // build first, then step onto it (otherwise she falls into the freshly placed blocks)
+    p.teleport({ x: base.x + 0.5, y: G + 1, z: base.z + 8.5 }, { dimension: dim });
     const results: Result[] = [];
     const next = (i: number) => {
       if (i >= SCENARIOS.length) {
