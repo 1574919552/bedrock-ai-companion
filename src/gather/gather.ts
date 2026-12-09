@@ -121,7 +121,10 @@ export function startGather(p: Player, plan: GatherPlan, hooks: GatherHooks, don
       if (++fails >= 3) { p.sendMessage("§eShe keeps getting stuck here, so she stopped."); finish(false); }
       return;
     }
-    if (!hooks.walk(p, cur.stand, cur.at)) return;
+    if (!hooks.walk(p, cur.stand, cur.at)) {
+      if (waited === 50) { const b = entityOf(p)?.location; p.sendMessage(`§7[diag] stuck walking: ${cur.kind} at ${cur.at.x},${cur.at.y},${cur.at.z} stand ${cur.stand.x.toFixed(1)},${cur.stand.y.toFixed(1)},${cur.stand.z.toFixed(1)} she ${b ? `${b.x.toFixed(2)},${b.y.toFixed(2)},${b.z.toFixed(2)}` : "?"} standCell ${JSON.stringify(liveSrc(dim)(Math.floor(cur.stand.x), Math.floor(cur.stand.y), Math.floor(cur.stand.z))?.id)}/${JSON.stringify(liveSrc(dim)(Math.floor(cur.stand.x), Math.floor(cur.stand.y) - 1, Math.floor(cur.stand.z))?.id)}`); }
+      return;
+    }
     if (cur.kind !== "dig" && swing === 0) { // like a player: dig out whatever is in front of the block first
       const [blocker] = blockersTo(liveSrc(dim), cur.stand, cur.at);
       if (blocker) { goal = cur; cur = { at: blocker, stand: cur.stand, kind: "dig" }; waited = 0; return; }
