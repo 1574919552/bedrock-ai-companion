@@ -7,7 +7,7 @@ import { dbg, errStr, isDebug, setDebug } from "../util/debug";
 
 export const COMPANION_TYPE = "ai:whale";
 type Mode = "follow" | "stay";
-interface Companion { entity: Entity; mode: Mode; resume?: Mode; stayAt?: number; lastPos?: Vector3; stuck?: number }
+interface Companion { entity: Entity; mode: Mode; resume?: Mode; stayAt?: number; lastPos?: Vector3; stuck?: number; flying?: boolean }
 
 const TELEPORT_AT = 32; // too far / other dimension -> teleport next to the owner
 const TICK = 20;
@@ -196,13 +196,15 @@ export function registerCompanion() {
     }
   });
 
-  // The owner flies (or glides): she flies along beside them instead of falling behind on the ground.
+  // The owner flies (or glides): she flies along beside them instead of falling behind on the ground (flying pose via ai:flying).
   system.runInterval(() => {
     for (const [ownerId, c] of companions) {
-      if (!c.entity.isValid || c.mode !== "follow" || c.resume) continue;
+      if (!c.entity.isValid) continue;
       const owner = world.getAllPlayers().find((pl) => pl.id === ownerId);
-      if (!owner || !(owner.isFlying || owner.isGliding) || owner.dimension.id !== c.entity.dimension.id) continue;
+      const fly = !!owner && c.mode === "follow" && !c.resume && (owner.isFlying || owner.isGliding) && owner.dimension.id === c.entity.dimension.id;
       try {
+        if (c.flying !== fly) { c.entity.setProperty("ai:flying", fly); c.flying = fly; }
+        if (!fly || !owner) continue;
         const dir = owner.getViewDirection(), spot = companionSpot(owner.location, dir);
         const next = stepToward(c.entity.location, spot);
         c.entity.teleport(next, { dimension: owner.dimension, rotation: { x: 0, y: yawOf(dir) } });

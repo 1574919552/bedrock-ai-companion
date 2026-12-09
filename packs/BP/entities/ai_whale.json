@@ -27,6 +27,11 @@
           "default": false,
           "client_sync": true
         },
+        "ai:flying": {
+          "type": "bool",
+          "default": false,
+          "client_sync": true
+        },
         "ai:poke": {
           "type": "bool",
           "default": false,
