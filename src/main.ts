@@ -1,5 +1,5 @@
 import { Player, system, world } from "@minecraft/server";
-import { entityOf, moveNear, registerCompanion, resumeAfterJob, sendTo } from "./companion/companion";
+import { beginJob, entityOf, moveNear, registerCompanion, resumeAfterJob, sendTo } from "./companion/companion";
 import { registerBuilder } from "./build/builder";
 import { emote, say } from "./companion/interact";
 import { registerProtect } from "./gather/protect";
@@ -12,7 +12,7 @@ system.run(() => {
   registerCompanion();
   const gatherHooks: GatherHooks = {
     walk: (p, stand, target) => moveNear(p, stand, target, "", false, true),
-    start: (p) => { say(p, "gatherStart"); },
+    start: (p) => { beginJob(p); say(p, "gatherStart"); },
     end: (p) => { resumeAfterJob(p); },
   };
   registerProtect();

@@ -57,6 +57,14 @@ export function sendTo(p: Player, loc: Vector3) {
   } catch (e) { dbg(p, `sendTo failed: ${errStr(e)}`); }
 }
 
+/** A job (gather, mine) starts where she is: stop following so the owner-follow behaviour and the stuck detector cannot drag or teleport her to the owner mid-job. */
+export function beginJob(p: Player) {
+  const c = companionOf(p);
+  if (!c?.entity.isValid) return;
+  c.resume ??= c.mode;
+  try { applyMode(c, "stay"); } catch { /* ignore */ }
+}
+
 /** While building: walk to `stand` (outside the walls, on the scaffold), face `target`, hold the block. True once she is in place. */
 export function moveNear(p: Player, stand: Vector3, target: Vector3, holding = "", snap = false, ground = false): boolean {
   const c = companionOf(p);
