@@ -3,6 +3,7 @@ import { entityOf, moveNear, registerCompanion, resumeAfterJob, sendTo } from ".
 import { registerBuilder } from "./build/builder";
 import { emote, say } from "./companion/interact";
 import { registerProtect } from "./gather/protect";
+import { registerMine } from "./mine/mine";
 import { registerGather, startGather, type GatherHooks } from "./gather/gather";
 
 // In-game (needs cheats): /scriptevent ai:<command>
@@ -16,6 +17,7 @@ system.run(() => {
   };
   registerProtect();
   registerGather(gatherHooks);
+  registerMine(gatherHooks);
   registerBuilder({
     gather: (p, plan, done) => startGather(p, plan, gatherHooks, done),
     onStart: (player, origin) => { sendTo(player, { x: origin.x + 1, y: origin.y, z: origin.z - 2 }); say(player, "buildStart"); },

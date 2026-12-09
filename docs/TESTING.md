@@ -7,6 +7,7 @@
 |---|---|
 | 伙伴 | `/scriptevent ai:version` 显示版本号，`/scriptevent ai:summon` 召唤，`ai:dismiss` 解除，`ai:follow` 跟随，`ai:stay` 待命，`ai:status` 状态，`ai:debug on|off` 调试输出 |
 | 建造 | `ai:build hut`（小屋，24 块橡木板，测整链用）、`ai:build house`（含 2 块玻璃，生存需自备）、`ai:build tower`，`ai:cancel` 中断建造/采集，`ai:undo` 撤销上一次建造 |
+| 鱼骨挖矿（v0.6.23，未实测） | `ai:mine coal 8 y=40 len=12 branch=6`；钻石 `ai:mine diamond 5`；`ai:cancel` 中断；说明见 docs/mining.md |
 | 采集（v0.6.22；石头不够会自动向下挖台阶，未实测） | `ai:gather log|stone|dirt|sand [数量≤64]`；缺料时直接 `ai:build` 会先采再建 |
 | 表情 | `ai:emote happy|shy|surprised|angry|cheeky|neutral`，`ai:mouth 0..6` |
 | 互动 | 右键切换跟随/待命；潜行+右键只戳 |

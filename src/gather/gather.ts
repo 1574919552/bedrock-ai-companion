@@ -21,7 +21,7 @@ export interface GatherHooks {
 const jobs = new Map<string, { handle: number; stop: () => void }>();
 export const isGathering = (p: Player) => jobs.has(p.id);
 
-function give(p: Player, id: string, n: number) {
+export function give(p: Player, id: string, n: number) {
   const c = p.getComponent(EntityComponentTypes.Inventory)?.container;
   while (n > 0) {
     const take = Math.min(64, n); n -= take;
