@@ -181,6 +181,20 @@ export function registerCompanion() {
     }
   }, TICK);
 
+  // If she dies anyway (it happened once: a fall), bring her back instead of leaving a corpse stuck in the death pose.
+  world.afterEvents.entityDie.subscribe((ev) => {
+    let id = "";
+    try { id = ev.deadEntity.id; } catch { return; }
+    for (const [ownerId, c] of [...companions]) {
+      let mine = false;
+      try { mine = c.entity.id === id; } catch { /* gone */ }
+      if (!mine) continue;
+      const owner = world.getAllPlayers().find((pl) => pl.id === ownerId);
+      companions.delete(ownerId);
+      if (owner) system.runTimeout(() => { owner.sendMessage("§7[AI Companion] 她倒下了，已重新召唤。"); summon(owner); }, 10);
+    }
+  });
+
   // After the world (re)loads she is still there but our records are empty: take her back, so building and gathering can drive her.
   world.afterEvents.playerSpawn.subscribe((e) => { if (e.initialSpawn) system.runTimeout(() => { try { companionOf(e.player); } catch { /* left already */ } }, 40); });
 
