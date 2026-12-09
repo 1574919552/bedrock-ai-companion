@@ -2,9 +2,9 @@ import { ItemStack, EntityComponentTypes, Player, system, world, type Vector3 } 
 import { diggable, dropFor, isStone, planGather, type GatherPlan } from "./plan";
 import { MAX_DEPTH, nextStep, type StairStep } from "./stairs";
 import { isProtected } from "./protect";
-import { blockersTo, nearLiquid, nearManMade, pathClear, standCandidates } from "../perception/grid";
+import { blockersTo, feetCell, nearLiquid, nearManMade, pathClear, standCandidates } from "../perception/grid";
 import { MATCH, findTargets, sweepOrder, type Target } from "../perception/targets";
-import { AIR_CELL, Scan, stillThere } from "../perception/scan";
+import { AIR_CELL, Scan, liveSrc, stillThere } from "../perception/scan";
 import { entityOf } from "../companion/companion";
 
 const MINE_TICKS: Record<string, number> = { log: 14, stone: 20, dirt: 8, sand: 8, dig: 12 };
@@ -78,11 +78,12 @@ export function startGather(p: Player, plan: GatherPlan, hooks: GatherHooks, don
   /** Not enough exposed stone: dig a staircase down (2 blocks per step, always able to walk back up). Stone on the way counts, other blocks go to the owner. */
   const pickStair = (): Target | undefined => {
     if (got.stone >= need.stone) return undefined;
-    stair ??= { pos: { x: Math.floor(at.x), y: Math.floor(at.y), z: Math.floor(at.z) } };
-    step = nextStep(src, stair.pos, stair.dir, isProtected, Math.floor(origin.y) - MAX_DEPTH) ?? undefined;
+    const live = liveSrc(dim);                                  // the snapshot is only a few blocks deep; stairs go further
+    stair ??= { pos: feetCell(live, at) };
+    step = nextStep(live, stair.pos, stair.dir, isProtected, Math.floor(origin.y) - MAX_DEPTH) ?? undefined;
     if (!step) return undefined;
     if (!stairsAnnounced) { stairsAnnounced = true; p.sendMessage("§eNot enough stone on the surface, so she digs a staircase down."); }
-    const id = src(step.to.x, step.to.y, step.to.z)?.id ?? "";
+    const id = live(step.to.x, step.to.y, step.to.z)?.id ?? "";
     return { at: step.to, stand: { x: stair.pos.x + 0.5, y: stair.pos.y, z: stair.pos.z + 0.5 }, kind: isStone(id) ? "stone" : "dig" };
   };
   const finish = (ok: boolean) => {
@@ -122,7 +123,7 @@ export function startGather(p: Player, plan: GatherPlan, hooks: GatherHooks, don
     }
     if (!hooks.walk(p, cur.stand, cur.at)) return;
     if (cur.kind !== "dig" && swing === 0) { // like a player: dig out whatever is in front of the block first
-      const [blocker] = blockersTo(src, cur.stand, cur.at);
+      const [blocker] = blockersTo(liveSrc(dim), cur.stand, cur.at);
       if (blocker) { goal = cur; cur = { at: blocker, stand: cur.stand, kind: "dig" }; waited = 0; return; }
     }
     if (++swing < MINE_TICKS[cur.kind]) {

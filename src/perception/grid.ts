@@ -97,3 +97,9 @@ export function nearLiquid(src: Src, at: V3, r = 1): boolean {
   }
   return false;
 }
+
+/** The block cell her feet are in. Her y is often like 64.9999 (floor() would give the ground block below), so ask walkY for the cell she can really stand in. */
+export function feetCell(src: Src, loc: V3): V3 {
+  const x = Math.floor(loc.x), z = Math.floor(loc.z), y = walkY(src, x, z, Math.round(loc.y));
+  return { x, y: y ?? Math.round(loc.y), z };
+}

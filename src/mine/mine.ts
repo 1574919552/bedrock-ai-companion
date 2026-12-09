@@ -1,7 +1,7 @@
 import { Player, system, world, type Vector3 } from "@minecraft/server";
 import { isProtected } from "../gather/protect";
 import { give, type GatherHooks } from "../gather/gather";
-import { blockersTo } from "../perception/grid";
+import { blockersTo, feetCell } from "../perception/grid";
 import { liveSrc } from "../perception/scan";
 import { entityOf } from "../companion/companion";
 import { Fishbone, visibleOres, type Leg } from "./fishbone";
@@ -19,8 +19,8 @@ const center = (v: Vector3): Vector3 => ({ x: Math.floor(v.x) + 0.5, y: Math.flo
 export function startMine(p: Player, req: MineRequest, hooks: GatherHooks, done: (ok: boolean) => void): void {
   if (jobs.has(p.id)) return void p.sendMessage("§cShe is already busy (ai:cancel to stop)");
   const dim = p.dimension, body = entityOf(p), origin = body?.location ?? p.location, src = liveSrc(dim);
-  const y = req.y ?? (req.ore ? BEST_Y[req.ore] : Math.floor(origin.y) - 10);
-  const start = { x: Math.floor(origin.x), y: Math.floor(origin.y), z: Math.floor(origin.z) };
+  const start = feetCell(src, origin);
+  const y = req.y ?? (req.ore ? BEST_Y[req.ore] : start.y - 10);
   const fb = new Fishbone(start, { y, len: req.len, branchLen: req.branchLen, spacing: req.spacing, can: mineable });
   const bag = new Map<string, number>(), oreGot: Record<string, number> = {};
   const ticks = (req.fast ? 0.4 : 1) * 14;
