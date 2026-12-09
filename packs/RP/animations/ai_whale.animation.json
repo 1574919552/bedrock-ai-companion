@@ -6166,7 +6166,7 @@
       "bones": {
         "AllBody": {
           "rotation": [
-            "35+math.sin(q.anim_time*90)*3",
+            "12+math.sin(q.anim_time*90)*2",
             0,
             0
           ],

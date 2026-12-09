@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { companionSpot, stepToward, yawOf } from "../src/companion/flight.ts";
+import { companionSpot, stepToward, updateHeading, yawOf } from "../src/companion/flight.ts";
 
 test("spot is two blocks to the owner's right, same height", () => {
   const s = companionSpot({ x: 0, y: 80, z: 0 }, { x: 0, y: 0, z: -1 });   // facing north: right is east (+x)
@@ -18,4 +18,13 @@ test("stepToward eases, caps its speed and arrives", () => {
 test("yaw follows Minecraft's convention", () => {
   assert.ok(Math.abs(yawOf({ x: 0, y: 0, z: 1 })) < 1e-9);          // +z = 0
   assert.ok(Math.abs(yawOf({ x: -1, y: 0, z: 0 }) - 90) < 1e-9);    // -x = 90 (west)
+});
+test("heading ignores head turning while hovering and follows real movement", () => {
+  const h0 = updateHeading(undefined, { x: 0, z: 0 }, { x: 0, z: -1 });
+  assert.deepEqual(h0, { x: 0, z: -1 });
+  const hover = updateHeading(h0, { x: 0.01, z: 0 }, { x: 1, z: 0 });       // owner turned to look east but did not move
+  assert.deepEqual(hover, h0);
+  let h = h0;
+  for (let i = 0; i < 30; i++) h = updateHeading(h, { x: 0.6, z: 0 }, { x: 0, z: -1 }); // flies east
+  assert.ok(h.x > 0.95);
 });

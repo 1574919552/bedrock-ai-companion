@@ -17,3 +17,13 @@ export function stepToward(from: P3, to: P3, max = 0.8, ease = 0.25): P3 {
 
 /** Yaw (degrees) of a view direction, as Minecraft counts it (0 = +z). */
 export const yawOf = (dir: P3) => (Math.atan2(-dir.x, dir.z) * 180) / Math.PI;
+
+/** Direction she keeps her side of the owner by. Starts as the view direction when the flight begins, then follows the way the owner actually MOVES;
+ *  while the owner hovers and only turns their head it stays put, so she does not swing around them (and out of sight in first person). */
+export function updateHeading(prev: { x: number; z: number } | undefined, moved: { x: number; z: number }, view: { x: number; z: number }, minSpeed = 0.08, blend = 0.25) {
+  const norm = (v: { x: number; z: number }) => { const l = Math.hypot(v.x, v.z) || 1; return { x: v.x / l, z: v.z / l }; };
+  if (!prev) return norm(view);
+  if (Math.hypot(moved.x, moved.z) < minSpeed) return prev;
+  const m = norm(moved);
+  return norm({ x: prev.x + (m.x - prev.x) * blend, z: prev.z + (m.z - prev.z) * blend });
+}

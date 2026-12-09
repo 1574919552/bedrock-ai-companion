@@ -1,5 +1,5 @@
 import { Player, system, world } from "@minecraft/server";
-import { beginJob, entityOf, moveNear, registerCompanion, resumeAfterJob, sendTo } from "./companion/companion";
+import { beginJob, previewPose, entityOf, moveNear, registerCompanion, resumeAfterJob, sendTo } from "./companion/companion";
 import { registerBuilder } from "./build/builder";
 import { emote, say } from "./companion/interact";
 import { registerProtect } from "./gather/protect";
@@ -26,6 +26,7 @@ system.run(() => {
     onStep: moveNear,
     onEnd: (player) => { resumeAfterJob(player); say(player, "buildEnd"); const e = entityOf(player); if (e) emote(e, "happy", 80); },
   });
+  system.afterEvents.scriptEventReceive.subscribe((ev) => { if (ev.id === "ai:pose" && ev.sourceEntity instanceof Player) previewPose(ev.sourceEntity, ev.message.trim() === "fly"); });
   const banner = `§7[AI Companion] v${__VERSION__} (build ${__BUILD__})`;
   world.afterEvents.playerSpawn.subscribe((e) => { if (e.initialSpawn) system.runTimeout(() => { try { e.player.sendMessage(`${banner} loaded. Try /scriptevent ai:summon`); } catch { /* left already */ } }, 80); });
   system.afterEvents.scriptEventReceive.subscribe((ev) => {

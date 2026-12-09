@@ -2,12 +2,12 @@ import { Entity, Player, Vector3, system, world } from "@minecraft/server";
 import { endWork, stun, workAt } from "./work";
 import { emote, poke, say, setSitting } from "./interact";
 import { FACES, type Emote } from "./emotes";
-import { companionSpot, stepToward, yawOf } from "./flight";
+import { companionSpot, stepToward, updateHeading, yawOf } from "./flight";
 import { dbg, errStr, isDebug, setDebug } from "../util/debug";
 
 export const COMPANION_TYPE = "ai:whale";
 type Mode = "follow" | "stay";
-interface Companion { entity: Entity; mode: Mode; resume?: Mode; stayAt?: number; lastPos?: Vector3; stuck?: number; flying?: boolean }
+interface Companion { entity: Entity; mode: Mode; resume?: Mode; stayAt?: number; lastPos?: Vector3; stuck?: number; flying?: boolean; flyHeading?: { x: number; z: number }; flyAt?: Vector3; posePreview?: boolean }
 
 const TELEPORT_AT = 32; // too far / other dimension -> teleport next to the owner
 const TICK = 20;
@@ -74,6 +74,14 @@ export function moveNear(p: Player, stand: Vector3, target: Vector3, holding = "
 }
 
 /** Called when a job is over: go back to the mode the player had before (default follow). */
+/** Test: show (or stop showing) the flying pose on the ground, /scriptevent ai:pose fly|off. */
+export function previewPose(p: Player, on: boolean) {
+  const c = companionOf(p);
+  if (!c?.entity.isValid) return;
+  c.posePreview = on;
+  try { c.entity.setProperty("ai:flying", on); c.flying = on; } catch { /* ignore */ }
+}
+
 export function resumeAfterJob(p: Player) {
   const c = companionOf(p);
   if (!c?.entity.isValid) return;
@@ -211,11 +219,16 @@ export function registerCompanion() {
       const owner = world.getAllPlayers().find((pl) => pl.id === ownerId);
       const fly = !!owner && c.mode === "follow" && !c.resume && (owner.isFlying || owner.isGliding) && owner.dimension.id === c.entity.dimension.id;
       try {
+        if (c.posePreview) continue;                       // ai:pose is showing the flying pose on the ground
         if (c.flying !== fly) { c.entity.setProperty("ai:flying", fly); c.flying = fly; }
-        if (!fly || !owner) continue;
-        const dir = owner.getViewDirection(), spot = companionSpot(owner.location, dir);
+        if (!fly || !owner) { c.flyHeading = undefined; c.flyAt = undefined; continue; }
+        const dir = owner.getViewDirection(), here = owner.location;
+        c.flyHeading = updateHeading(c.flyHeading, c.flyAt ? { x: here.x - c.flyAt.x, z: here.z - c.flyAt.z } : { x: 0, z: 0 }, dir);
+        c.flyAt = here;
+        const h = { x: c.flyHeading.x, y: 0, z: c.flyHeading.z };
+        const spot = companionSpot(here, h, 2.5, -1.5);   // to the right and a bit ahead: inside the field of view while flying forward
         const next = stepToward(c.entity.location, spot);
-        c.entity.teleport(next, { dimension: owner.dimension, rotation: { x: 0, y: yawOf(dir) } });
+        c.entity.teleport(next, { dimension: owner.dimension, rotation: { x: 0, y: yawOf(h) } });
         c.entity.setProperty("ai:moving", false);
         c.lastPos = next;   // she is moving: not "stuck"
       } catch { /* chunk not loaded for a moment */ }
