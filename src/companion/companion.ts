@@ -191,7 +191,7 @@ export function registerCompanion() {
       if (!mine) continue;
       const owner = world.getAllPlayers().find((pl) => pl.id === ownerId);
       companions.delete(ownerId);
-      if (owner) system.runTimeout(() => { owner.sendMessage("§7[AI Companion] 她倒下了，已重新召唤。"); summon(owner); }, 10);
+      if (owner) system.runTimeout(() => { summon(owner); system.runTimeout(() => owner.sendMessage("§b[鲸鱼娘] §f哎呀，摔了一跤…不过我没事啦，嘿嘿～"), 5); }, 10);
     }
   });
 
