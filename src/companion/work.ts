@@ -34,7 +34,10 @@ function tick() {
       if (d > 24) { e.teleport(g.pos, { dimension: g.dim, rotation: turn(g.pos, g.facing) }); continue; }
       if (d > ARRIVED) {
         const f = SPEED / d, next = { x: cur.x + (g.pos.x - cur.x) * f, y: cur.y + (g.pos.y - cur.y) * f, z: cur.z + (g.pos.z - cur.z) * f };
-        if (g.ground) { // follow the terrain instead of cutting through it: step up/down with the ground under her
+        const flat = Math.hypot(g.pos.x - cur.x, g.pos.z - cur.z);
+        if (g.ground && flat < ARRIVED) { // right above / below her spot (the stand was checked when it was chosen): just move vertically, whatever walkY says about the ground under her
+          next.y = cur.y + Math.max(-0.35, Math.min(0.35, g.pos.y - cur.y));
+        } else if (g.ground) { // follow the terrain instead of cutting through it: step up/down with the ground under her
           const gy = walkY(liveSrc(g.dim), Math.floor(next.x), Math.floor(next.z), Math.round(cur.y));
           if (gy !== null) next.y = cur.y + Math.max(-0.35, Math.min(0.35, gy - cur.y));
         }

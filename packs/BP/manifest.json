@@ -4,7 +4,7 @@
     "name": "AI Companion BP",
     "description": "AI companion & auto-build research pack",
     "uuid": "5b0e8a0e-6f43-4a5a-9d3e-0c1a7d3b1a01",
-    "version": [0, 6, 25],
+    "version": [0, 6, 26],
     "min_engine_version": [
       1,
       21,
@@ -15,14 +15,14 @@
     {
       "type": "data",
       "uuid": "8c2f6a52-1d0b-4e86-b5f4-2a9f6d3c7b02",
-      "version": [0, 6, 25]
+      "version": [0, 6, 26]
     },
     {
       "type": "script",
       "language": "javascript",
       "uuid": "d41e9b77-3a5c-4f0e-8e21-7b6c1f9a4c03",
       "entry": "scripts/main.js",
-      "version": [0, 6, 25]
+      "version": [0, 6, 26]
     }
   ],
   "dependencies": [
