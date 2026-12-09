@@ -1,7 +1,7 @@
 import { ItemStack, EntityComponentTypes, Player, system, world, type Vector3 } from "@minecraft/server";
 import { diggable, dropFor, planGather, type GatherPlan } from "./plan";
 import { isProtected } from "./protect";
-import { blockersTo, nearManMade, pathClear, standCandidates } from "../perception/grid";
+import { blockersTo, nearLiquid, nearManMade, pathClear, standCandidates } from "../perception/grid";
 import { MATCH, findTargets, sweepOrder, type Target } from "../perception/targets";
 import { AIR_CELL, Scan, stillThere } from "../perception/scan";
 import { entityOf } from "../companion/companion";
@@ -51,7 +51,7 @@ export function startGather(p: Player, plan: GatherPlan, hooks: GatherHooks, don
     if (have < want) p.sendMessage(`§eOnly found ${have} of ${want} reachable blocks within 16 blocks (trees ${cnt("log")}/${plan.logs}, stone ${cnt("stone")}/${plan.stone}, dirt ${cnt("dirt")}/${plan.dirt}, sand ${cnt("sand")}/${plan.sand}).`);
   };
   const got = { log: 0, stone: 0, dirt: 0, sand: 0 };
-  let cur: Target | undefined, goal: Target | undefined, swing = 0, waited = 0;
+  let cur: Target | undefined, goal: Target | undefined, swing = 0, waited = 0, fails = 0;   // fails: blocks in a row she gave up on
   let at: Vector3 = origin;                               // where she stands now (for choosing the next block)
   const floorY = Math.floor(origin.y) - 1;                  // at most one block below where she started (the hole she just dug); she must be able to step back out, see pathClear below
   /** Next block in digging order, still needed, not somebody's build, with a stand she can walk to AND walk back out of (checked on the current snapshot, so holes she dug count). */
@@ -62,10 +62,10 @@ export function startGather(p: Player, plan: GatherPlan, hooks: GatherHooks, don
     for (const { t, i } of order) {
       if (got[t.kind as typeof KINDS[number]] >= need[t.kind]) { drop.add(i); continue; }
       const cell = src(t.at.x, t.at.y, t.at.z);
-      if (!cell || !MATCH[t.kind](cell.id) || isProtected(t.at.x, t.at.y, t.at.z) || nearManMade(src, t.at)) { drop.add(i); continue; } // gone, protected or next to a build: never again
+      if (!cell || !MATCH[t.kind](cell.id) || isProtected(t.at.x, t.at.y, t.at.z) || nearManMade(src, t.at) || nearLiquid(src, t.at)) { drop.add(i); continue; } // gone, protected or next to a build: never again
       const stand = standCandidates(src, t.at)
-        .filter((s) => s.y >= floorY && pathClear(src, at, s) && pathClear(src, s, at) // walk in and back out
-          && blockersTo(src, s, t.at).every((c) => diggable(src(c.x, c.y, c.z)?.id ?? "") && !isProtected(c.x, c.y, c.z))) // only natural terrain in the way
+        .filter((s) => s.y >= floorY && !nearLiquid(src, s) && pathClear(src, at, s) && pathClear(src, s, at) // walk in and back out
+          && blockersTo(src, s, t.at).every((c) => diggable(src(c.x, c.y, c.z)?.id ?? "") && !isProtected(c.x, c.y, c.z) && !nearLiquid(src, c))) // only natural terrain in the way
         .sort((a, b) => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z))[0];
       if (!stand) continue;                                    // unreachable from here, maybe reachable from the next spot: keep it
       drop.add(i); found = { ...t, stand }; break;
@@ -103,7 +103,11 @@ export function startGather(p: Player, plan: GatherPlan, hooks: GatherHooks, don
       if (!cur) return finish(true);
     }
     if (!stillThere(dim, cur)) { cur = undefined; return; }
-    if (++waited > GIVE_UP) { cur = undefined; goal = undefined; return; }
+    if (++waited > GIVE_UP) {
+      cur = undefined; goal = undefined;
+      if (++fails >= 3) { p.sendMessage("§eShe keeps getting stuck here, so she stopped."); finish(false); }
+      return;
+    }
     if (!hooks.walk(p, cur.stand, cur.at)) return;
     if (cur.kind !== "dig" && swing === 0) { // like a player: dig out whatever is in front of the block first
       const [blocker] = blockersTo(src, cur.stand, cur.at);
@@ -121,7 +125,7 @@ export function startGather(p: Player, plan: GatherPlan, hooks: GatherHooks, don
       else { b.setType("minecraft:air"); got[cur.kind]++; }
       dim.playSound("random.pop", p.location);
     }
-    at = cur.stand; cur = undefined;
+    fails = 0; at = cur.stand; cur = undefined;
   }, 1);
   jobs.set(p.id, { handle, stop: () => finish(false) });
 }

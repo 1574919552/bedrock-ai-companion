@@ -81,3 +81,11 @@ test("sweepOrder digs a compact patch row by row, alternating direction", async 
   assert.deepEqual(o.slice(0, 4).map((t) => t.at.x), [0, 1, 2, 3]);       // row 0 forward
   assert.deepEqual(o.slice(4, 8).map((t) => t.at.x), [3, 2, 1, 0]);       // row 1 back
 });
+test("nearLiquid sees water or lava within one block", async () => {
+  const { nearLiquid } = await import("../src/perception/grid.ts");
+  const s = world();
+  assert.equal(nearLiquid(s.src, { x: 0.5, y: 1, z: 0.5 }), false);
+  s.set(1, 1, 0, { id: "minecraft:lava", air: false, liquid: true });
+  assert.equal(nearLiquid(s.src, { x: 0.5, y: 1, z: 0.5 }), true);
+  assert.equal(nearLiquid(s.src, { x: 5.5, y: 1, z: 0.5 }), false);
+});

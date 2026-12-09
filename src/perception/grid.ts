@@ -89,3 +89,11 @@ export function nearManMade(src: Src, at: V3, r = 2): boolean {
   }
   return false;
 }
+
+/** Water or lava within `r` blocks (a cube around the point)? Used to keep her away from liquids: never mine next to them, never stand next to them. */
+export function nearLiquid(src: Src, at: V3, r = 1): boolean {
+  for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) for (let dz = -r; dz <= r; dz++) {
+    if (src(Math.floor(at.x) + dx, Math.floor(at.y) + dy, Math.floor(at.z) + dz)?.liquid) return true;
+  }
+  return false;
+}
