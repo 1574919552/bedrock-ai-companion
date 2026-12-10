@@ -6,6 +6,39 @@ const BUILD = ["house", "hut", "tower"];
 const EMOTES = ["neutral", "happy", "shy", "surprised", "angry", "cheeky"];
 const clamp = (v, lo, hi, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 
+// ---- design: the model writes a block-level blueprint; it is checked here AND again in the game (same limits as src/build/blueprint.ts) ----
+const MAX_BLOCKS = 5000, MAX_AXIS = 48, MAX_OPS = 200, MAX_JSON = 9000;
+const DENY = new Set(["command_block", "chain_command_block", "repeating_command_block", "structure_block", "structure_void", "jigsaw", "allow", "deny", "border_block", "tnt", "lava", "flowing_lava", "bedrock", "water", "flowing_water", "fire", "soul_fire", "mob_spawner", "monster_egg", "barrier", "end_portal", "end_gateway", "portal", "light_block", "moving_block"]);
+const isVec = (v) => Array.isArray(v) && v.length === 3 && v.every((n) => Number.isInteger(n) && Math.abs(n) <= MAX_AXIS);
+const volume = (a, b) => [0, 1, 2].reduce((n, i) => n * (Math.abs(a[i] - b[i]) + 1), 1);
+/** Blueprint object -> compact JSON string, or null when anything is off. */
+export function checkBlueprint(bp) {
+  if (!bp || typeof bp !== "object" || !Array.isArray(bp.ops) || bp.ops.length === 0 || bp.ops.length > MAX_OPS) return null;
+  let n = 0;
+  const ops = [];
+  for (const op of bp.ops) {
+    if (!op || typeof op.block !== "string" || !/^(minecraft:)?[a-z0-9_]+$/.test(op.block)) return null;
+    const block = op.block.includes(":") ? op.block : `minecraft:${op.block}`;
+    if (DENY.has(block.slice(10))) return null;
+    if (op.op === "set_block") { if (!isVec(op.at)) return null; n += 1; ops.push({ op: "set_block", at: op.at, block }); }
+    else if (op.op === "fill" || op.op === "hollow_box" || op.op === "line") {
+      if (!isVec(op.from) || !isVec(op.to)) return null;
+      n += op.op === "line" ? Math.max(...[0, 1, 2].map((i) => Math.abs(op.from[i] - op.to[i]))) + 1 : op.op === "hollow_box" ? volume(op.from, op.to) - [0, 1, 2].reduce((m, i) => m * Math.max(0, Math.abs(op.from[i] - op.to[i]) - 1), 1) : volume(op.from, op.to);
+      ops.push({ op: op.op, from: op.from, to: op.to, block });
+    } else return null;
+    if (n > MAX_BLOCKS) return null;
+  }
+  const name = String(bp.name ?? "design").replace(/[^\w\u4e00-\u9fa5 -]/g, "").slice(0, 30) || "design";
+  const json = JSON.stringify({ name, ops });
+  return json.length <= MAX_JSON ? json : null;
+}
+/** The game gets the blueprint in short pieces: ai:bp <i>/<n> <text> (a command line cannot be too long). */
+export function bpCommands(json, size = 380) {
+  const n = Math.ceil(json.length / size), out = [];
+  for (let i = 0; i < n; i++) out.push(`ai:bp ${i + 1}/${n} ${json.slice(i * size, (i + 1) * size)}`);
+  return out;
+}
+
 /** One action object -> a validated command (without "scriptevent"), or null. */
 export function toCommand(a) {
   if (!a || typeof a !== "object") return null;
@@ -19,6 +52,7 @@ export function toCommand(a) {
     case "gather": return GATHER.includes(a.item) ? `ai:gather ${a.item} ${clamp(a.count, 1, 64, 16)}` : null;
     case "build": return BUILD.includes(a.what) ? `ai:build ${a.what}` : null;
     case "build_resume": return "ai:build resume";
+    case "design": { const j = checkBlueprint(a.blueprint); return j ? bpCommands(j) : null; }
     case "mine": {
       const ore = ORES.includes(a.ore) ? a.ore : "tunnel";
       const parts = ["ai:mine", ore];
@@ -44,7 +78,7 @@ export function parseReply(text) {
   if (!obj || typeof obj !== "object") return { say: s.slice(0, 200), commands: [] };
   const say = typeof obj.say === "string" ? obj.say.slice(0, 200) : "";
   const list = Array.isArray(obj.actions) ? obj.actions.slice(0, 3) : [];
-  return { say, commands: list.map(toCommand).filter(Boolean) };
+  return { say, commands: list.map(toCommand).filter(Boolean).flat() };
 }
 
 export const SYSTEM_PROMPT = `你是 Minecraft 基岩版里的伙伴“鲸鱼娘”，活泼可爱，说话简短（20 字内），不悲伤。
@@ -56,6 +90,10 @@ export const SYSTEM_PROMPT = `你是 Minecraft 基岩版里的伙伴“鲸鱼娘
 {"action":"gather","item":"log|stone|dirt|sand","count":1-64}
 {"action":"build","what":"house|hut|tower"}；{"action":"build_resume"} 继续上次没建完的
 {"action":"mine","ore":"diamond|iron|coal|gold|redstone|lapis|copper|tunnel","count":1-64,"y":可省略,"len":4-64,"branch":2-32,"spacing":2-6,"fast":true|false}
+{"action":"design","blueprint":{"name":"名字","ops":[...]}} 你自己设计建筑（玩家要“漂亮的/某材质的房子”等自由设计时用，别拿固定模板凑合）。ops 只有四种：
+ {"op":"fill","from":[x,y,z],"to":[x,y,z],"block":"minecraft:..."} 实心长方体；{"op":"hollow_box",...同上} 空心盒（只有外壳）；{"op":"line","from":..,"to":..,"block":..} 直线；{"op":"set_block","at":[x,y,z],"block":..}。后面的 op 覆盖前面的，air 用来挖门窗。
+ 坐标：[0,0,0] 是建筑地面层西南角，x 向东、z 向南、y 向上，y=0 是地板层；各轴在 0..24 内，总方块数 ≤1500，最多 60 个 op。块名只用常见完整方块和台阶（stone_bricks、oak_planks、diamond_block、glass、oak_slab、spruce_log 等），不要带方块状态；楼梯朝向不支持，屋顶用 slab 或阶梯式 fill 叠出来。
+ 设计要好看：地基/地板用不同材质、四角柱子、门（2 格高 air）、带玻璃的窗、屋顶有出檐、内部放几样东西（床 minecraft:red_bed 不行就用 wool 块、火把 minecraft:torch）、门前小台阶。玩家指定材质就以它为主色（比如“钻石房子”=diamond_block 墙/柱，搭配 glass、quartz_block）。
 对应关系：“最快速度挖 5 颗钻石”=mine diamond count 5 fast true；“鱼骨挖矿法，挖个矿道”=mine tunnel（鱼骨法是默认方式）；“挖铁/挖煤”=mine iron/coal；“砍点树”=gather log。
 只是聊天时 actions 为空数组。不确定或做不到的事，在 say 里说明，actions 留空。`;
 

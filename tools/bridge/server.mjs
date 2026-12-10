@@ -17,8 +17,8 @@ async function think(sender, text) {
   const msgs = [{ role: "system", content: SYSTEM_PROMPT }, ...h, { role: "user", content: text }];
   try {
     const out = await chat(msgs);
-    h.push({ role: "user", content: text }, { role: "assistant", content: out });
-    history.set(sender, h.slice(-8));
+    h.push({ role: "user", content: text }, { role: "assistant", content: JSON.stringify({ say: parseReply(out).say, actions: [] }) });
+    history.set(sender, h.slice(-6));
     return out;
   } catch (e) { console.log("[bridge] 模型出错，改用规则：", String(e.message ?? e)); return ruleReply(text); }
 }

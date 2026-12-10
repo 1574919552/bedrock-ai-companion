@@ -18,7 +18,8 @@ export const DENY_BLOCKS = new Set([
   "minecraft:command_block", "minecraft:chain_command_block", "minecraft:repeating_command_block",
   "minecraft:structure_block", "minecraft:structure_void", "minecraft:jigsaw", "minecraft:allow",
   "minecraft:deny", "minecraft:border_block", "minecraft:tnt", "minecraft:lava", "minecraft:flowing_lava",
-  "minecraft:bedrock",
+  "minecraft:bedrock", "minecraft:water", "minecraft:flowing_water", "minecraft:fire", "minecraft:soul_fire", "minecraft:mob_spawner", "minecraft:monster_egg",
+  "minecraft:barrier", "minecraft:end_portal", "minecraft:end_gateway", "minecraft:portal", "minecraft:light_block", "minecraft:moving_block",
 ]);
 
 export type Result = { ok: true; writes: BlockWrite[] } | { ok: false; error: string };

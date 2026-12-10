@@ -17,6 +17,8 @@ interface Snap { x: number; y: number; z: number; perm: BlockPermutation }
 interface Job { dim: Dimension; handle: number; snaps: Snap[]; cleanup: () => void }
 
 const lastBuild = new Map<string, { input: unknown; origin: Vector3 }>();   // for ai:build resume (cancelled or stopped builds)
+const parts = new Map<string, { n: number; got: string[]; at: number }>();   // ai:bp pieces of a model-designed blueprint
+const MAX_BP_JSON = 12000;
 const running = new Map<string, Job>();   // playerId -> active job
 const undoStack = new Map<string, Snap[][]>();
 
@@ -232,6 +234,21 @@ export function registerBuilder(hooks: BuildHooks = {}) {
         if (!bp) return void p.sendMessage(`§cUnknown sample. Available: ${Object.keys(SAMPLES).join(", ")}`);
         startBuild(p, bp, hooks);
       }
+    } else if (ev.id === "ai:bp") {   // ai:bp <i>/<n> <text> : a blueprint designed by the model, in pieces (the bridge cannot send one very long command)
+      const m = /^(\d+)\/(\d+) ([\s\S]*)$/.exec(ev.message);
+      if (!m) return;
+      const i = Number(m[1]), n = Number(m[2]);
+      let cur = parts.get(p.id);
+      if (i === 1 || !cur || cur.n !== n || system.currentTick - cur.at > 600) cur = { n, got: [], at: system.currentTick };
+      if (i !== cur.got.length + 1 || n > 60) { parts.delete(p.id); return void p.sendMessage("§cDesign pieces arrived out of order; ask again."); }
+      cur.got.push(m[3]); cur.at = system.currentTick; parts.set(p.id, cur);
+      if (i < n) return;
+      parts.delete(p.id);
+      const text = cur.got.join("");
+      if (text.length > MAX_BP_JSON) return void p.sendMessage("§cThat design is too big.");
+      let json: unknown;
+      try { json = JSON.parse(text); } catch { return void p.sendMessage("§cThe design could not be read."); }
+      startBuild(p, json, hooks);   // validated again here: block ids, deny list, size limits
     } else if (ev.id === "ai:cancel") cancelBuild(p, () => hooks.onEnd?.(p));
     else if (ev.id === "ai:undo") undoBuild(p);
   });

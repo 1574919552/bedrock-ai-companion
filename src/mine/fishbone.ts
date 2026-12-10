@@ -51,6 +51,13 @@ export class Fishbone {
     this.queue.push({ from: this.pos, to: at(this.pos, this.dir), kind: "main", branch: 0, dir: this.dir });
     return true;
   }
+  /** Dig a side tunnel first (ore sense). Blocked legs only drop this detour. */
+  detour(legs: Leg[]): void { this.queue.unshift(...legs); }
+  newBranchId(): number { return ++this.branchId; }
+  /** The wanted ore is deeper than the tunnel: stairs down to that level, then the main tunnel goes on from there. */
+  dive(y: number): void { if (y < this.pos.y && this.phase === "main" && this.queue.every((l) => l.kind !== "down")) { this.o.y = y; this.phase = "down"; this.queue = []; this.col = 0; } }
+  /** The pattern ended without the wanted ore: carry the main tunnel on for another `len` columns. */
+  extend(): boolean { if (this.phase !== "main" || this.queue.length > 0 || this.col < this.o.len) return false; this.col = 0; return true; }
   /** The leg at the head of the queue was dug and she stepped in. */
   done(leg: Leg): void {
     if (this.queue[0] === leg) this.queue.shift();

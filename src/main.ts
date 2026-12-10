@@ -9,6 +9,7 @@ import { emote, say } from "./companion/interact";
 import { registerProtect } from "./gather/protect";
 import { registerSelfTest } from "./selftest/stairs";
 import { registerMine } from "./mine/mine";
+import { registerXraySelfTest } from "./selftest/xray";
 import { registerGather, startGather, type GatherHooks } from "./gather/gather";
 
 // In-game (needs cheats): /scriptevent ai:<command>
@@ -23,6 +24,7 @@ system.run(() => {
   registerProtect();
   registerGather(gatherHooks);
   registerMine(gatherHooks);
+  registerXraySelfTest(gatherHooks);
   registerSelfTest(gatherHooks);
   const buildHooks: BuildHooks = {
     gather: (p, plan, done) => startGather(p, plan, gatherHooks, done),

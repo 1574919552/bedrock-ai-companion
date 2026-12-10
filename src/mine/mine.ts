@@ -5,6 +5,7 @@ import { blockersTo, feetCell, isSolid } from "../perception/grid";
 import { liveSrc } from "../perception/scan";
 import { entityOf } from "../companion/companion";
 import { Fishbone, visibleOres, type Leg } from "./fishbone";
+import { detourLegs, senseOres } from "./xray";
 import { BEST_Y, ORE_KINDS, blockDrop, isOre, mineable, oreKind, type OreKind } from "./ore";
 
 const GIVE_UP = 240;
@@ -24,7 +25,9 @@ export function startMine(p: Player, req: MineRequest, hooks: GatherHooks, done:
   const fb = new Fishbone(start, { y, len: req.len, branchLen: req.branchLen, spacing: req.spacing, can: mineable });
   const bag = new Map<string, number>(), oreGot: Record<string, number> = {};
   const ticks = (req.fast ? 0.4 : 1) * 14;
-  const pending: Vector3[] = [];                       // ores she has seen and will mine next
+  const pending: Array<{ at: Vector3; stand: Vector3 }> = [];   // ores she has seen and will mine next (and where she stands to do it)
+  const tried = new Set<string>();                     // ores already scheduled by the ore sense
+  let lastSense = "", extended = 0;
   let cur: Job | undefined, goal: Job | undefined, swing = 0, waited = 0, fails = 0, dug = 0;
   const wanted = () => (req.ore ? oreGot[req.ore] ?? 0 : 0);
   hooks.start?.(p);
@@ -33,18 +36,33 @@ export function startMine(p: Player, req: MineRequest, hooks: GatherHooks, done:
     system.clearRun(handle); jobs.delete(p.id);
     for (const [id, n] of bag) give(p, id, n);
     const ores = Object.entries(oreGot).map(([k, n]) => `${k} ${n}`).join(", ") || "no ore";
-    p.sendMessage(`§aMining done: ${ores}; dug ${dug} blocks (everything is in your inventory).`);
+    const short = req.ore && wanted() < req.count;
+    p.sendMessage(`${short ? "§e" : "§a"}Mining ${short ? `stopped: only ${wanted()}/${req.count} ${req.ore} found` : "done"}: ${ores}; dug ${dug} blocks (everything is in your inventory).`);
     const b = entityOf(p);
     if (b?.isValid) { try { b.teleport(origin, { dimension: dim }); } catch { /* ignore */ } }   // the way back is long: put her at the entrance
     hooks.end?.(p);
     done(ok);
   };
-  const look = (stand: Vector3, cells: Vector3[]) => pending.push(...visibleOres(src, { x: Math.floor(stand.x), y: Math.floor(stand.y), z: Math.floor(stand.z) }, cells, isProtected));
+  const look = (stand: Vector3, cells: Vector3[]) => pending.push(...visibleOres(src, { x: Math.floor(stand.x), y: Math.floor(stand.y), z: Math.floor(stand.z) }, cells, isProtected).map((at) => ({ at, stand: center(stand) })));
+  /** Ore sense: the wanted ore somewhere near (behind rock too)? Dig a side tunnel to it, or go down to its level. */
+  const sense = () => {
+    if (!req.ore || fb.phase !== "main") return;
+    const key = `${fb.pos.x},${fb.pos.y},${fb.pos.z}`;
+    if (key === lastSense) return;
+    lastSense = key;
+    const o = senseOres(src, fb.pos, req.ore, isProtected, tried)[0];
+    if (!o) return;
+    if (o.y - fb.pos.y < -1) { fb.dive(o.y); p.sendMessage(`§7She senses ${req.ore} ${fb.pos.y - o.y} blocks below and heads down.`); return; }
+    tried.add(`${o.x},${o.y},${o.z}`);
+    const legs = detourLegs(fb.pos, o, fb.newBranchId());
+    if (legs.length > 0) { fb.detour(legs); p.sendMessage(`§7She senses ${req.ore} ${legs.length} blocks away and digs towards it.`); }
+  };
   const pick = (): Job | undefined => {
     while (pending.length) {
-      const o = pending.shift() as Vector3;
-      if (isOre(src(o.x, o.y, o.z)?.id ?? "")) return { at: o, stand: center(fb.pos) };
+      const o = pending.shift() as { at: Vector3; stand: Vector3 };
+      if (isOre(src(o.at.x, o.at.y, o.at.z)?.id ?? "")) return o;
     }
+    sense();
     const leg = fb.next(src, isProtected);
     if (!leg) return undefined;
     const stand = center(leg.from), b = entityOf(p)?.location;
@@ -58,6 +76,7 @@ export function startMine(p: Player, req: MineRequest, hooks: GatherHooks, done:
     if (req.ore && wanted() >= req.count) return finish(true);
     if (!cur) {
       cur = goal ?? pick(); goal = undefined; swing = 0; waited = 0;
+      if (!cur && req.ore && wanted() < req.count && extended < 3 && fb.extend()) { extended++; p.sendMessage(`§7Not enough ${req.ore} yet, she carries the main tunnel on.`); cur = pick(); }
       if (!cur) return finish(!req.ore || wanted() >= req.count);
     }
     if (++waited > GIVE_UP) { cur = undefined; if (++fails >= 3) { p.sendMessage("§eShe keeps getting stuck, so she stopped."); finish(false); } return; }
@@ -84,7 +103,8 @@ export function startMine(p: Player, req: MineRequest, hooks: GatherHooks, done:
       const head = dim.getBlock({ x: cur.at.x, y: cur.at.y + 1, z: cur.at.z });  // 2 high: make sure the head room is open too
       if (head && !head.isAir && mineable(head.typeId)) { const d = blockDrop(head.typeId, Math.random), k = oreKind(head.typeId); head.setType("minecraft:air"); dug++; if (d) bag.set(d.item, (bag.get(d.item) ?? 0) + d.n); if (k) oreGot[k] = (oreGot[k] ?? 0) + 1; }
       fb.done(cur.leg);
-      look(center(fb.pos), [fb.pos, { x: fb.pos.x, y: fb.pos.y + 1, z: fb.pos.z }]);
+      const here = cur.leg.kind === "branch" ? cur.leg.to : fb.pos;                // a branch does not move the main position: look from where she really is
+      look(center(here), [here, { x: here.x, y: here.y + 1, z: here.z }]);
     }
     fails = 0; cur = undefined;
   }, 1);
