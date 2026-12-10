@@ -6,11 +6,11 @@ import { toCell } from "../perception/scan";
 import { entityOf } from "../companion/companion";
 
 // /scriptevent ai:selftest stairs  -> builds a sandbox high in the sky, runs staircase digging in 3 situations, checks the result, tidies up.
-const X0 = -14, X1 = 14, Z0 = -10, Z1 = 10, DEPTH = 12;
+export const X0 = -14, X1 = 14, Z0 = -10, Z1 = 10, DEPTH = 12;
 interface Result { name: string; pass: boolean; info: string }
 interface Scn { name: string; start: (b: Vector3, G: number) => Vector3; stoneAt?: (b: Vector3, G: number) => Vector3; need: number; minDepth: number; maxTicks: number }
 
-const fill = (dim: Dimension, bx: number, bz: number, y0: number, y1: number, id: string, x0 = X0, x1 = X1) =>
+export const fill = (dim: Dimension, bx: number, bz: number, y0: number, y1: number, id: string, x0 = X0, x1 = X1) =>
   dim.fillBlocks(new BlockVolume({ x: bx + x0, y: y0, z: bz + Z0 }, { x: bx + x1, y: y1, z: bz + Z1 }), id);
 
 /** Flat ground (grass over dirt over stone) at height G, plus a 3-high dirt plateau on the west side (x <= bx-4). */

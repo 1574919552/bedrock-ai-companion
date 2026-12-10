@@ -1,6 +1,8 @@
 import { Player, system, world } from "@minecraft/server";
 import { beginJob, previewPose, entityOf, moveNear, registerCompanion, resumeAfterJob, sendTo } from "./companion/companion";
-import { registerBuilder } from "./build/builder";
+import { registerBuilder, type BuildHooks } from "./build/builder";
+import { groundY } from "./build/terrain";
+import { registerBuildSelfTest } from "./selftest/build";
 import { emote, say } from "./companion/interact";
 import { registerProtect } from "./gather/protect";
 import { registerSelfTest } from "./selftest/stairs";
@@ -20,12 +22,17 @@ system.run(() => {
   registerGather(gatherHooks);
   registerMine(gatherHooks);
   registerSelfTest(gatherHooks);
-  registerBuilder({
+  const buildHooks: BuildHooks = {
     gather: (p, plan, done) => startGather(p, plan, gatherHooks, done),
-    onStart: (player, origin) => { sendTo(player, { x: origin.x + 1, y: origin.y, z: origin.z - 2 }); say(player, "buildStart"); },
-    onStep: moveNear,
+    onStart: (player, origin) => {
+      const spot = { x: origin.x + 1, z: origin.z - 2 };   // beside the site; its own ground height (the site may be on a slope)
+      sendTo(player, { x: spot.x, y: groundY(player.dimension, spot.x, spot.z, origin.y + 3) ?? origin.y, z: spot.z }); say(player, "buildStart");
+    },
+    onStep: (p, stand, target, holding, snap) => moveNear(p, stand, target, holding, snap, true),   // follow the ground between stand spots (slopes)
     onEnd: (player) => { resumeAfterJob(player); say(player, "buildEnd"); const e = entityOf(player); if (e) emote(e, "happy", 80); },
-  });
+  };
+  registerBuilder(buildHooks);
+  registerBuildSelfTest(buildHooks);
   system.afterEvents.scriptEventReceive.subscribe((ev) => { if (ev.id === "ai:pose" && ev.sourceEntity instanceof Player) previewPose(ev.sourceEntity, ev.message.trim() === "fly"); });
   const banner = `§7[AI Companion] v${__VERSION__} (build ${__BUILD__})`;
   world.afterEvents.playerSpawn.subscribe((e) => { if (e.initialSpawn) system.runTimeout(() => { try { e.player.sendMessage(`${banner} loaded. Try /scriptevent ai:summon`); } catch { /* left already */ } }, 80); });
