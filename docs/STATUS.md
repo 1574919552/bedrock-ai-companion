@@ -255,3 +255,7 @@ M1 阶段 1 已**首次实测**（2026-12-07，用户 Windows 单机，手动复
 
 ## 仓库
 - 私有仓库 https://github.com/1574919552/bedrock-ai-companion （会话只能建私有；用户可在 GitHub Settings 改公开）
+
+## R12/R13 对话桥接 + 大模型（✅ 2026-12-10 实测）
+- tools/bridge：聊天（带“鲸鱼”）→ Command Code `deepseek/deepseek-v4.1-flash`（/chat/completions，失败回退 /messages）→ JSON → actions.mjs 白名单 → `execute @a[name="玩家"] ~ ~ ~ scriptevent ai:…`。key 仅环境变量 `CMD_API_KEY`。
+- **坑**：WebSocket commandRequest 的 body.version 为 1，游戏按旧语法解析，`execute as … run` 会报“意外的 @a”；必须用旧写法 `execute <选择器> ~ ~ ~ <命令>`。
