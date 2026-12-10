@@ -39,3 +39,27 @@ test("never into protected blocks or ores", () => {
   for (const d of [[1, 0], [-1, 0], [0, 1], [0, -1]]) s.set(d[0], 0, d[1], mk("minecraft:iron_ore"));
   assert.equal(nextStep(s.src, { x: 0, y: 1, z: 0 }, undefined, none, -30), null);
 });
+
+import { stairJob } from "../src/gather/stairs.ts";
+import { isSolid } from "../src/perception/grid.ts";
+test("staircase dig order: head room, front cell, then floor cell; she never enters a solid block", () => {
+  const s = new Snapshot(-20, -30, -20, 41, 50, 41);
+  for (let x = -20; x <= 20; x++) for (let z = -20; z <= 20; z++) for (let y = -30; y < 20; y++) s.set(x, y, z, y > 0 ? AIR : mk(y >= -3 ? "minecraft:dirt" : "minecraft:stone"));
+  let pos = { x: 0, y: 1, z: 0 }, dir: number | undefined;
+  const solid = (x: number, y: number, z: number) => isSolid(s.src(x, y, z));
+  for (let i = 0; i < 9; i++) {
+    for (let guard = 0; guard < 4; guard++) {
+      const job = stairJob(s.src, pos, dir, none, -29);
+      assert.ok(job, `step ${i} has a job`);
+      s.set(job.at.x, job.at.y, job.at.z, AIR);
+      if (!job.last) continue;
+      // she walks level into the new column (cells at her old feet level and the one above), then drops into `to`
+      const to = job.step.to;
+      for (const dy of [0, 1]) assert.equal(solid(to.x, pos.y + dy, to.z), false, `level approach blocked at step ${i}`);
+      for (const dy of [0, 1]) assert.equal(solid(to.x, to.y + dy, to.z), false, `landing blocked at step ${i}`);
+      pos = to; dir = job.step.dir;
+      break;
+    }
+  }
+  assert.equal(pos.y, -8);
+});

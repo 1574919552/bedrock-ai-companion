@@ -3,7 +3,7 @@ import { isDirt, isLog, isSand, isStone } from "../gather/plan.ts";
 import { exposed, standFor, type Src, type V3 } from "./grid.ts";
 
 export type Kind = "log" | "stone" | "dirt" | "sand" | "dig";
-export interface Target { at: V3; stand: V3; kind: Kind; via?: V3 }   // via: walk here first, level, before going to `stand` (a step down: go over the edge, then drop)
+export interface Target { at: V3; stand: V3; kind: Kind; via?: V3; direct?: boolean }   // direct: dig it as is, no blocker check; via: walk here first, level, before going to `stand` (a step down: go over the edge, then drop)
 export const MATCH: Record<Kind, (id: string) => boolean> = { dig: (id) => id !== "minecraft:air" && !id.includes("bedrock"), log: isLog, stone: isStone, dirt: isDirt, sand: isSand };
 
 export const RANGE = 16, UP = 10, DOWN = 3;

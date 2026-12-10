@@ -32,3 +32,12 @@ export function nextStep(src: Src, pos: V3, prevDir: number | undefined, isProte
   for (const d of order) { const s = stairStep(src, pos, d, isProtected, floorLimit, can); if (s) return s; }
   return null;
 }
+
+export interface StairJob { at: V3; last: boolean; step: StairStep }   // last: this is the `to` cell; after it is dug she may step down
+/** What to dig next for the staircase: head room (up), then the cell in front (head), then the floor cell she will stand in (to). Always in this order, so she never walks into a block. */
+export function stairJob(src: Src, pos: V3, dir: number | undefined, isProtected: (x: number, y: number, z: number) => boolean, floorLimit: number, can: (id: string) => boolean = diggable): StairJob | null {
+  const step = nextStep(src, pos, dir, isProtected, floorLimit, can);
+  if (!step) return null;
+  for (const c of [step.up, step.head]) { const cell = src(c.x, c.y, c.z); if (cell && isSolid(cell)) return { at: c, last: false, step }; }
+  return { at: step.to, last: true, step };
+}

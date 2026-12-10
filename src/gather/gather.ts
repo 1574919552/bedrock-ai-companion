@@ -1,6 +1,6 @@
 import { ItemStack, EntityComponentTypes, Player, system, world, type Vector3 } from "@minecraft/server";
 import { diggable, dropFor, isStone, planGather, type GatherPlan } from "./plan";
-import { MAX_DEPTH, nextStep, type StairStep } from "./stairs";
+import { MAX_DEPTH, stairJob, type StairStep } from "./stairs";
 import { isProtected } from "./protect";
 import { blockersTo, feetCell, isSolid, nearLiquid, nearManMade, pathClear, standCandidates } from "../perception/grid";
 import { MATCH, findTargets, sweepOrder, type Target } from "../perception/targets";
@@ -85,16 +85,16 @@ export function startGather(p: Player, plan: GatherPlan, hooks: GatherHooks, don
     if (got.stone >= need.stone) return undefined;
     const live = liveSrc(dim);                                  // the snapshot is only a few blocks deep; stairs go further
     stair ??= { pos: feetCell(live, at) };
-    step = nextStep(live, stair.pos, stair.dir, isProtected, Math.floor(origin.y) - MAX_DEPTH) ?? undefined;
-    if (!step) return undefined;
+    const job = stairJob(live, stair.pos, stair.dir, isProtected, Math.floor(origin.y) - MAX_DEPTH);
+    step = job?.step;
+    if (!job) return undefined;
     if (!stairsAnnounced) { stairsAnnounced = true; p.sendMessage("§eNot enough stone on the surface, so she digs a staircase down."); }
     const stand = { x: stair.pos.x + 0.5, y: stair.pos.y, z: stair.pos.z + 0.5 };
     const b = entityOf(p)?.location;                          // she still stands on the previous step: walk level over the edge first, then drop (no cutting through the corner)
     const via = b && b.y - stand.y > 0.5 && Math.hypot(b.x - stand.x, b.z - stand.z) < 1.8 ? { x: stand.x, y: b.y, z: stand.z } : undefined;
-    const upCell = live(step.up.x, step.up.y, step.up.z);
-    if (upCell && isSolid(upCell)) return { at: step.up, stand, kind: "dig", via };   // head room above the next step first
-    const id = live(step.to.x, step.to.y, step.to.z)?.id ?? "";
-    return { at: step.to, stand, kind: isStone(id) ? "stone" : "dig", via };
+    if (!job.last) return { at: job.at, stand, kind: "dig", via, direct: true };   // head room and the cell in front first
+    const id = live(job.at.x, job.at.y, job.at.z)?.id ?? "";
+    return { at: job.at, stand, kind: isStone(id) ? "stone" : "dig", via, direct: true };
   };
   const finish = (ok: boolean) => {
     system.clearRun(handle); jobs.delete(p.id);
@@ -137,9 +137,9 @@ export function startGather(p: Player, plan: GatherPlan, hooks: GatherHooks, don
       if (waited === 50) { const b = entityOf(p)?.location; p.sendMessage(`§7[diag] stuck walking: ${cur.kind} at ${cur.at.x},${cur.at.y},${cur.at.z} stand ${cur.stand.x.toFixed(1)},${cur.stand.y.toFixed(1)},${cur.stand.z.toFixed(1)} she ${b ? `${b.x.toFixed(2)},${b.y.toFixed(2)},${b.z.toFixed(2)}` : "?"} standCell ${JSON.stringify(liveSrc(dim)(Math.floor(cur.stand.x), Math.floor(cur.stand.y), Math.floor(cur.stand.z))?.id)}/${JSON.stringify(liveSrc(dim)(Math.floor(cur.stand.x), Math.floor(cur.stand.y) - 1, Math.floor(cur.stand.z))?.id)}`); }
       return;
     }
-    if (cur.kind !== "dig" && swing === 0) { // like a player: dig out whatever is in front of the block first
+    if (!cur.direct && cur.kind !== "dig" && swing === 0) { // like a player: dig out whatever is in front of the block first
       const [blocker] = blockersTo(liveSrc(dim), cur.stand, cur.at);
-      if (blocker) { goal = cur; cur = { at: blocker, stand: cur.stand, kind: "dig" }; waited = 0; return; }
+      if (blocker) { goal = cur; cur = { at: blocker, stand: cur.stand, kind: "dig", direct: true }; waited = 0; return; }
     }
     if (++swing < MINE_TICKS[cur.kind]) {
       if (swing % 5 === 0) dim.playSound(SOUND[cur.kind], cur.at);

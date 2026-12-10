@@ -27,7 +27,8 @@ function terrain(dim: Dimension, bx: number, bz: number, G: number, stone?: Vect
 const SCENARIOS: Scn[] = [
   { name: "flat ground, no stone in sight", start: (b, G) => ({ x: b.x + 4.5, y: G + 1, z: b.z + 0.5 }), need: 4, minDepth: 4, maxTicks: 2400 },
   { name: "next to a 3-high wall", start: (b, G) => ({ x: b.x - 2.5, y: G + 1, z: b.z - 3 + 0.5 }), need: 4, minDepth: 4, maxTicks: 2400 },
-  { name: "stone at the foot of a cliff, she starts on top", start: (b, G) => ({ x: b.x - 8.5, y: G + 4, z: b.z + 0.5 }), stoneAt: (b, G) => ({ x: b.x - 4, y: G + 1, z: b.z }), need: 1, minDepth: 0, maxTicks: 900 },
+  { name: "one exposed stone on flat ground", start: (b, G) => ({ x: b.x + 4.5, y: G + 1, z: b.z + 0.5 }), stoneAt: (b, G) => ({ x: b.x + 8, y: G, z: b.z }), need: 1, minDepth: 0, maxTicks: 900 },
+  { name: "stone in the face of a 3-high wall", start: (b, G) => ({ x: b.x - 1.5, y: G + 1, z: b.z + 0.5 }), stoneAt: (b, G) => ({ x: b.x - 4, y: G + 1, z: b.z }), need: 1, minDepth: 0, maxTicks: 900 },
 ];
 
 function runOne(p: Player, hooks: GatherHooks, base: Vector3, G: number, s: Scn, finish: (r: Result) => void) {
