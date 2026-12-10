@@ -4,7 +4,7 @@ import { emote, poke, say, setSitting } from "./interact";
 import { FACES, type Emote } from "./emotes";
 import { companionSpot, hoverSpot, stepToward, updateHeading, yawOf } from "./flight";
 import { moveStep } from "./move";
-import { feetCell, pathClear } from "../perception/grid";
+import { farthestClear, feetCell } from "../perception/grid";
 import { liveSrc } from "../perception/scan";
 import { dbg, errStr, isDebug, setDebug } from "../util/debug";
 
@@ -14,6 +14,7 @@ interface Companion { entity: Entity; mode: Mode; resume?: Mode; stayAt?: number
 
 const TELEPORT_AT = 32; // too far / other dimension -> teleport next to the owner
 const TICK = 20;
+const JUMP = 3;           // she can hop up this many blocks (a script ability, the game has no such jump)
 const ASSIST_FAR = 6.5;   // follow mode, she has stopped this far from the owner: she gets walking help (see the assist loop)
 const STUCK_FAR = 8, STUCK_SECONDS = 5; // follow mode, owner this far away and she has not moved for this long -> she is stuck (pit, wall): bring her to the owner
 
@@ -194,7 +195,8 @@ export function registerCompanion() {
       c.stuck = still && d > STUCK_FAR && !c.resume ? (c.stuck ?? 0) + 1 : 0;
       if (!c.assist && still && d > ASSIST_FAR && !c.resume && !owner.isFlying && !owner.isGliding && owner.dimension.id === c.entity.dimension.id) {   // the vanilla follow gave up (a step, a low wall): walk her over the terrain ourselves, if there is a way
         const live = liveSrc(owner.dimension);
-        if (pathClear(live, feetCell(live, here), feetCell(live, owner.location))) { c.assist = true; dbg(owner, "assisted follow on", "assist", 5); }
+        const from = feetCell(live, here), reach = farthestClear(live, from, feetCell(live, owner.location), JUMP);
+        if (Math.hypot(reach.x - from.x, reach.z - from.z) >= 1.5) { c.assist = true; dbg(owner, "assisted follow on", "assist", 5); }
       }
       const far = c.entity.dimension.id !== owner.dimension.id || d > TELEPORT_AT || c.stuck >= STUCK_SECONDS;
       if (!far) continue;
@@ -229,10 +231,12 @@ export function registerCompanion() {
       if (!owner || !c.entity.isValid || c.mode !== "follow" || c.resume || c.flying || owner.dimension.id !== c.entity.dimension.id) { c.assist = false; continue; }
       try {
         const here = c.entity.location, live = liveSrc(owner.dimension), goal = feetCell(live, owner.location);
-        const to = { x: goal.x + 0.5, y: goal.y, z: goal.z + 0.5 };
-        if (Math.hypot(to.x - here.x, to.z - here.z) < 3.2 || owner.isFlying || owner.isGliding) { c.assist = false; c.entity.setProperty("ai:moving", false); continue; }
-        if (system.currentTick % 5 === 0 && !pathClear(live, feetCell(live, here), goal)) { c.assist = false; c.entity.setProperty("ai:moving", false); continue; }   // no way any more: the stuck rule teleports her
-        const next = moveStep(here, to, true, live);
+        if (Math.hypot(goal.x + 0.5 - here.x, goal.z + 0.5 - here.z) < 3.2 || owner.isFlying || owner.isGliding) { c.assist = false; c.entity.setProperty("ai:moving", false); continue; }
+        // walk to the furthest point of the straight line to the owner that she can get to (the next obstacle may be beyond her jump: then she stops there and the stuck rule teleports her)
+        const reach = farthestClear(live, feetCell(live, here), goal, JUMP);
+        if (Math.hypot(reach.x - here.x, reach.z - here.z) < 0.5) { c.assist = false; c.entity.setProperty("ai:moving", false); continue; }
+        const to = { x: reach.x, y: reach.y, z: reach.z };
+        const next = moveStep(here, to, true, live, JUMP);
         if (!next) { c.assist = false; continue; }
         c.entity.setProperty("ai:moving", true);
         c.entity.teleport(next, { dimension: owner.dimension, rotation: { x: 0, y: yawOf({ x: to.x - next.x, y: 0, z: to.z - next.z }) } });

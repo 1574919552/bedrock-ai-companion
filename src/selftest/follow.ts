@@ -4,10 +4,10 @@ import { isSolid } from "../perception/grid";
 import { toCell } from "../perception/scan";
 import { entityOf } from "../companion/companion";
 
-// /scriptevent ai:selftest follow (creative) -> a sandbox in the sky; the script "runs" you along a course (flat, 4 stairs up, a 1-high wall, a 2-high wall) and watches her follow.
-const X0 = -6, X1 = 42, Z = 6, LEN = 40;
+// /scriptevent ai:selftest follow (creative) -> a sandbox in the sky; the script "runs" you along a course (flat, 4 stairs up, a 1-high wall, a 3-high wall, a 4-high wall) and watches her follow.
+const X0 = -6, X1 = 56, Z = 6, LEN = 48;
 /** Height of the ground above the base level G at world offset x. */
-const H = (x: number) => (x < 8 ? 0 : x < 16 ? Math.floor((x - 8) / 2) + 1 : x >= 24 && x < 25 ? 5 : x >= 32 && x < 33 ? 6 : 4);
+const H = (x: number) => (x < 8 ? 0 : x < 16 ? Math.floor((x - 8) / 2) + 1 : x >= 24 && x < 25 ? 5 : x >= 32 && x < 33 ? 7 : x >= 40 && x < 41 ? 8 : 4);
 
 function build(dim: Dimension, bx: number, bz: number, G: number) {
   const vol = (x0: number, x1: number, y0: number, y1: number, id: string) => dim.fillBlocks(new BlockVolume({ x: bx + x0, y: y0, z: bz - Z }, { x: bx + x1, y: y1, z: bz + Z }), id);

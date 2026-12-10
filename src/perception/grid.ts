@@ -27,9 +27,12 @@ export class Snapshot {
   src: Src = (x, y, z) => { const i = this.idx(x, y, z); return i < 0 ? undefined : this.cells[i]; };
 }
 
-/** Feet y she can stand at in column (x, z) coming from feet level `fromY`: same level, one step up, or a drop of up to 3. null = blocked. */
-export function walkY(src: Src, x: number, z: number, fromY: number): number | null {
-  for (const dy of [0, 1, -1, -2, -3]) {
+/** Feet y she can stand at in column (x, z) coming from feet level `fromY`: same level, up to `maxUp` steps up (1 = a step, 3 = her jump), or a drop of up to 3. null = blocked. */
+export function walkY(src: Src, x: number, z: number, fromY: number, maxUp = 1): number | null {
+  const dys = [0];
+  for (let u = 1; u <= maxUp; u++) dys.push(u);
+  dys.push(-1, -2, -3);
+  for (const dy of dys) {
     const y = fromY + dy, feet = src(x, y, z), head = src(x, y + 1, z), floor = src(x, y - 1, z);
     if (!feet || !head || !floor) return null;
     if (passable(feet) && passable(head) && isSolid(floor)) return y;
@@ -37,16 +40,28 @@ export function walkY(src: Src, x: number, z: number, fromY: number): number | n
   return null;
 }
 
-/** Can she walk from `a` to `b` over the ground (one-block steps, drops) without passing through blocks? */
-export function pathClear(src: Src, a: V3, b: V3): boolean {
+/** Can she walk from `a` to `b` over the ground (steps up to `maxUp`, drops) without passing through blocks? */
+export function pathClear(src: Src, a: V3, b: V3, maxUp = 1): boolean {
   const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) * 2));
   let y = Math.floor(a.y);
   for (let i = 1; i <= n; i++) {
-    const t = i / n, next = walkY(src, Math.floor(a.x + (b.x - a.x) * t), Math.floor(a.z + (b.z - a.z) * t), y);
+    const t = i / n, next = walkY(src, Math.floor(a.x + (b.x - a.x) * t), Math.floor(a.z + (b.z - a.z) * t), y, maxUp);
     if (next === null) return false;
     y = next;
   }
   return Math.abs(y - Math.floor(b.y)) <= 1;
+}
+
+/** The furthest point along the straight line a -> b that she can walk to (a itself when she cannot even start). */
+export function farthestClear(src: Src, a: V3, b: V3, maxUp = 1): V3 {
+  const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) * 2));
+  let y = Math.floor(a.y), best: V3 = { x: a.x, y, z: a.z };
+  for (let i = 1; i <= n; i++) {
+    const t = i / n, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t, next = walkY(src, Math.floor(x), Math.floor(z), y, maxUp);
+    if (next === null) break;
+    y = next; best = { x, y, z };
+  }
+  return best;
 }
 
 const NEIGH = [[1, 0], [-1, 0], [0, 1], [0, -1]];
