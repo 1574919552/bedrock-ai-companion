@@ -72,8 +72,8 @@ export function registerSelfTest(hooks: GatherHooks) {
   system.afterEvents.scriptEventReceive.subscribe((ev) => {
     const p = ev.sourceEntity;
     if (!(p instanceof Player) || ev.id !== "ai:selftest") return;
-    if (ev.message.trim() === "build") return;                      // handled by selftest/build.ts
-    if (ev.message.trim() !== "stairs") return void p.sendMessage("§cUsage: ai:selftest stairs|build");
+    if (ev.message.trim() === "build" || ev.message.trim() === "follow") return;                      // handled by selftest/build.ts
+    if (ev.message.trim() !== "stairs") return void p.sendMessage("§cUsage: ai:selftest stairs|build|follow");
     if (!entityOf(p)) return void p.sendMessage("§cSummon her first: /scriptevent ai:summon");
     const home = p.location, dim = p.dimension, G = Math.min(Math.floor(home.y) + 25, 240);
     const base = { x: Math.floor(home.x), y: G, z: Math.floor(home.z) };

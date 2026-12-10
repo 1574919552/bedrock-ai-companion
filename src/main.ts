@@ -2,6 +2,7 @@ import { Player, system, world } from "@minecraft/server";
 import { beginJob, previewPose, entityOf, moveNear, registerCompanion, resumeAfterJob, sendTo } from "./companion/companion";
 import { registerBuilder, type BuildHooks } from "./build/builder";
 import { groundY } from "./build/terrain";
+import { registerFollowSelfTest } from "./selftest/follow";
 import { registerBuildSelfTest } from "./selftest/build";
 import { emote, say } from "./companion/interact";
 import { registerProtect } from "./gather/protect";
@@ -33,6 +34,7 @@ system.run(() => {
   };
   registerBuilder(buildHooks);
   registerBuildSelfTest(buildHooks);
+  registerFollowSelfTest();
   system.afterEvents.scriptEventReceive.subscribe((ev) => { if (ev.id === "ai:pose" && ev.sourceEntity instanceof Player) previewPose(ev.sourceEntity, ev.message.trim() === "fly"); });
   const banner = `§7[AI Companion] v${__VERSION__} (build ${__BUILD__})`;
   world.afterEvents.playerSpawn.subscribe((e) => { if (e.initialSpawn) system.runTimeout(() => { try { e.player.sendMessage(`${banner} loaded. Try /scriptevent ai:summon`); } catch { /* left already */ } }, 80); });

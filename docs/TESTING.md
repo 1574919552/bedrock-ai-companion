@@ -7,6 +7,7 @@
 |---|---|
 | 伙伴 | `/scriptevent ai:version` 显示版本号，`/scriptevent ai:summon` 召唤，`ai:dismiss` 解除，`ai:follow` 跟随，`ai:stay` 待命，`ai:status` 状态，`ai:debug on|off` 调试输出 |
 | 建造 | `ai:build hut`（小屋，24 块橡木板，测整链用）、`ai:build house`（含 2 块玻璃，生存需自备）、`ai:build tower`，`ai:cancel` 中断建造/采集，`ai:undo` 撤销上一次建造 |
+| 跟随自测（v0.6.35） | 创造模式 `ai:selftest follow`（先 `ai:summon`），约 1 分钟，看 1 行 PASS/FAIL |
 | 建造自测（v0.6.33） | 创造模式 `ai:selftest build`（先 `ai:summon`），约 2 分钟，3 行 PASS/FAIL |
 | 台阶自测（v0.6.28） | `ai:selftest stairs`（先 `ai:summon`），约 1~2 分钟，看聊天栏 3 行 PASS/FAIL |
 | 鱼骨挖矿（v0.6.23，未实测） | `ai:mine coal 8 y=40 len=12 branch=6`；钻石 `ai:mine diamond 5`；`ai:cancel` 中断；说明见 docs/mining.md |

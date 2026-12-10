@@ -3,14 +3,18 @@ import { endWork, stun, workAt } from "./work";
 import { emote, poke, say, setSitting } from "./interact";
 import { FACES, type Emote } from "./emotes";
 import { companionSpot, hoverSpot, stepToward, updateHeading, yawOf } from "./flight";
+import { moveStep } from "./move";
+import { feetCell, pathClear } from "../perception/grid";
+import { liveSrc } from "../perception/scan";
 import { dbg, errStr, isDebug, setDebug } from "../util/debug";
 
 export const COMPANION_TYPE = "ai:whale";
 type Mode = "follow" | "stay";
-interface Companion { entity: Entity; mode: Mode; resume?: Mode; stayAt?: number; lastPos?: Vector3; stuck?: number; flying?: boolean; flyHeading?: { x: number; z: number }; flyAt?: Vector3; hoverTicks?: number; hoverAt?: Vector3; posePreview?: boolean }
+interface Companion { entity: Entity; mode: Mode; resume?: Mode; stayAt?: number; lastPos?: Vector3; stuck?: number; flying?: boolean; flyHeading?: { x: number; z: number }; flyAt?: Vector3; hoverTicks?: number; hoverAt?: Vector3; posePreview?: boolean; assist?: boolean }
 
 const TELEPORT_AT = 32; // too far / other dimension -> teleport next to the owner
 const TICK = 20;
+const ASSIST_FAR = 6.5;   // follow mode, she has stopped this far from the owner: she gets walking help (see the assist loop)
 const STUCK_FAR = 8, STUCK_SECONDS = 5; // follow mode, owner this far away and she has not moved for this long -> she is stuck (pit, wall): bring her to the owner
 
 const companions = new Map<string, Companion>(); // ownerId -> companion
@@ -188,6 +192,10 @@ export function registerCompanion() {
       const still = c.lastPos !== undefined && dist(here, c.lastPos) < 0.5;
       c.lastPos = here;
       c.stuck = still && d > STUCK_FAR && !c.resume ? (c.stuck ?? 0) + 1 : 0;
+      if (!c.assist && still && d > ASSIST_FAR && !c.resume && !owner.isFlying && !owner.isGliding && owner.dimension.id === c.entity.dimension.id) {   // the vanilla follow gave up (a step, a low wall): walk her over the terrain ourselves, if there is a way
+        const live = liveSrc(owner.dimension);
+        if (pathClear(live, feetCell(live, here), feetCell(live, owner.location))) { c.assist = true; dbg(owner, "assisted follow on", "assist", 5); }
+      }
       const far = c.entity.dimension.id !== owner.dimension.id || d > TELEPORT_AT || c.stuck >= STUCK_SECONDS;
       if (!far) continue;
       c.stuck = 0;
@@ -211,6 +219,27 @@ export function registerCompanion() {
       if (owner) system.runTimeout(() => { summon(owner); system.runTimeout(() => owner.sendMessage("§b[鲸鱼娘] §f哎呀，摔了一跤…不过我没事啦，嘿嘿～"), 5); }, 10);
     }
   });
+
+  // Assisted follow: the game's own follow behaviour cannot always get over steps and low walls. When she stands still far from the owner and a walkable way exists,
+  // she walks it herself (feet on the terrain, steps up/down), until she is close again.
+  system.runInterval(() => {
+    for (const [ownerId, c] of companions) {
+      if (!c.assist) continue;
+      const owner = world.getAllPlayers().find((pl) => pl.id === ownerId);
+      if (!owner || !c.entity.isValid || c.mode !== "follow" || c.resume || c.flying || owner.dimension.id !== c.entity.dimension.id) { c.assist = false; continue; }
+      try {
+        const here = c.entity.location, live = liveSrc(owner.dimension), goal = feetCell(live, owner.location);
+        const to = { x: goal.x + 0.5, y: goal.y, z: goal.z + 0.5 };
+        if (Math.hypot(to.x - here.x, to.z - here.z) < 3.2 || owner.isFlying || owner.isGliding) { c.assist = false; c.entity.setProperty("ai:moving", false); continue; }
+        if (system.currentTick % 5 === 0 && !pathClear(live, feetCell(live, here), goal)) { c.assist = false; c.entity.setProperty("ai:moving", false); continue; }   // no way any more: the stuck rule teleports her
+        const next = moveStep(here, to, true, live);
+        if (!next) { c.assist = false; continue; }
+        c.entity.setProperty("ai:moving", true);
+        c.entity.teleport(next, { dimension: owner.dimension, rotation: { x: 0, y: yawOf({ x: to.x - next.x, y: 0, z: to.z - next.z }) } });
+        c.lastPos = next;
+      } catch { /* chunk not loaded for a moment */ }
+    }
+  }, 1);
 
   // The owner flies (or glides): she flies along beside them instead of falling behind on the ground (flying pose via ai:flying).
   system.runInterval(() => {

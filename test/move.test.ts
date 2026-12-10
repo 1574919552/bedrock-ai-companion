@@ -43,3 +43,23 @@ test("walking diagonally across the ramp edge stays out of blocks", () => {
   const r = walk(s, { x: 4, y: ground(4), z: -2 }, { x: 2.5, y: ground(2), z: 0.5 });
   assert.equal(r.clip, 0, `first at ${r.first}`);
 });
+
+import { pathClear } from "../src/perception/grid.ts";
+/** The follow-selftest course: flat, 4 stairs up (x 8..16), plateau, 1-high wall at x=24, plateau, 2-high wall at x=32. */
+const H = (x: number) => (x < 8 ? 0 : x < 16 ? Math.floor((x - 8) / 2) + 1 : x >= 24 && x < 25 ? 5 : x >= 32 && x < 33 ? 6 : 4);
+function course() {
+  const s = new Snapshot(-8, -6, -8, 60, 30, 17);
+  for (let x = -8; x < 52; x++) for (let z = -8; z < 9; z++) { const h = x < 0 ? 0 : H(x); for (let y = -6; y < 24; y++) s.set(x, y, z, y <= h ? mk("minecraft:dirt") : AIR); }
+  return s;
+}
+const stand = (x: number) => ({ x, y: (x < 0 ? 0 : H(Math.floor(x))) + 1, z: 0.5 });
+test("follow course: she can walk up the stairs and over a 1-high wall without clipping, but not over a 2-high wall", () => {
+  const s = course();
+  assert.equal(pathClear(s.src, stand(4.5), stand(20.5)), true);
+  assert.equal(pathClear(s.src, stand(21.5), stand(27.5)), true);
+  assert.equal(pathClear(s.src, stand(29.5), stand(35.5)), false);
+  for (const [a, b] of [[4.5, 20.5], [21.5, 27.5], [27.5, 21.5], [20.5, 4.5]]) {
+    const r = walk(s, stand(a), stand(b));
+    assert.ok(r.arrived && r.clip === 0, `${a} -> ${b}: arrived ${r.arrived}, clip ${r.clip} first ${r.first}`);
+  }
+});
