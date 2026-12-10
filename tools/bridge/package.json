@@ -4,6 +4,6 @@
   "version": "0.0.1",
   "description": "R3 connectivity test: Minecraft Bedrock /connect WebSocket -> local program -> reply command",
   "type": "module",
-  "scripts": { "start": "node server.mjs" },
+  "scripts": { "start": "node server.mjs", "test": "node --test test/actions.test.mjs" },
   "dependencies": { "ws": "^8.18.0" }
 }
