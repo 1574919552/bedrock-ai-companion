@@ -14,6 +14,13 @@ export const SAMPLES: Record<string, Blueprint> = {
       { op: "set_block", at: [6, 3, 3], block: "minecraft:glass" },
     ],
   },
+  hut: {   // about 24 planks: small enough to test "empty bag -> gather -> build" quickly
+    name: "hut",
+    ops: [
+      { op: "hollow_box", from: [0, 0, 0], to: [2, 2, 2], block: W },
+      { op: "fill", from: [1, 0, 0], to: [1, 1, 0], block: A },
+    ],
+  },
   tower: {
     name: "tower",
     ops: [

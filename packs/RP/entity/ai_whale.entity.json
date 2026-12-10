@@ -18,6 +18,7 @@
         "place": "animation.ai_whale.place",
         "hurt": "animation.ai_whale.hurt",
         "sit": "animation.ai_whale.sit",
+        "fly": "animation.ai_whale.fly",
         "poke": "animation.ai_whale.poke",
         "blink": "animation.ai_whale.blink",
         "face": "animation.ai_whale.face"
@@ -36,6 +37,9 @@
           },
           {
             "sit": "query.property('ai:sitting') == 1.0"
+          },
+          {
+            "fly": "query.property('ai:flying') == 1.0"
           },
           {
             "poke": "query.property('ai:poke') == 1.0"

@@ -1,16 +1,18 @@
 import { Dimension, Entity, EntityComponentTypes, EquipmentSlot, ItemStack, Player, Vector3, system } from "@minecraft/server";
 import { dbg, errStr } from "../util/debug";
+import { ARRIVED, SPEED, moveStep } from "./move";
+import { liveSrc } from "../perception/scan";
 
-const SPEED = 0.28;  // blocks per tick while walking to the next spot (~5.6 blocks/s)
-const ARRIVED = 0.4;
 
-interface Goal { pos: Vector3; facing: Vector3; dim: Dimension; lastFacing?: string }
+interface Goal { pos: Vector3; facing: Vector3; dim: Dimension; lastFacing?: string; ground?: boolean }
 const goals = new Map<string, Goal>();   // entity id -> where she is walking to / standing while she works
 const holding = new Map<string, string>();
 const entities = new Map<string, Entity>();
 const stunned = new Map<string, number>(); // entity id -> tick when the hit stun ends
 let loop: number | undefined;
 
+/** Level body direction (pitch 0) towards `to`: the whole model must never tilt, so we do not let the game derive a pitch from a facing point. */
+const turn = (from: Vector3, to: Vector3) => ({ x: 0, y: (Math.atan2(-(to.x - from.x), to.z - from.z) * 180) / Math.PI });
 const len = (a: Vector3, b: Vector3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 const key = (v: Vector3) => `${v.x.toFixed(1)},${v.y.toFixed(1)},${v.z.toFixed(1)}`;
 
@@ -27,16 +29,16 @@ function tick() {
     if (!e?.isValid) { goals.delete(id); continue; }
     try {
       const cur = e.location, d = len(cur, g.pos);
-      if (d > 24) { e.teleport(g.pos, { dimension: g.dim, facingLocation: g.facing }); continue; }
-      if (d > ARRIVED) {
-        const f = SPEED / d, next = { x: cur.x + (g.pos.x - cur.x) * f, y: cur.y + (g.pos.y - cur.y) * f, z: cur.z + (g.pos.z - cur.z) * f };
+      if (d > 24) { e.teleport(g.pos, { dimension: g.dim, rotation: turn(g.pos, g.facing) }); continue; }
+      const next = moveStep(cur, g.pos, !!g.ground, liveSrc(g.dim));
+      if (next) {
         e.setProperty("ai:moving", true);
-        e.teleport(next, { dimension: g.dim, facingLocation: d > 1 ? g.pos : g.facing }); // look where she walks, then at the work
+        e.teleport(next, { dimension: g.dim, rotation: turn(next, d > 1 ? g.pos : g.facing) }); // look where she walks, then at the work
         g.lastFacing = undefined;
       } else {
         e.setProperty("ai:moving", false);
         const fk = key(g.facing);
-        if (g.lastFacing !== fk) { e.teleport(g.pos, { dimension: g.dim, facingLocation: g.facing }); g.lastFacing = fk; }
+        if (g.lastFacing !== fk) { e.teleport(g.pos, { dimension: g.dim, rotation: turn(g.pos, g.facing) }); g.lastFacing = fk; }
       }
     } catch { /* entity unloaded for a moment */ }
   }
@@ -57,14 +59,14 @@ function hold(p: Player, e: Entity, id: string) {
 }
 
 /** Walk to `stand` (or jump there when `snap`), face `target`, show the arm-swing animation. True once she is in place. */
-export function workAt(p: Player, e: Entity, stand: Vector3, target: Vector3, holdId: string, snap = false): boolean {
+export function workAt(p: Player, e: Entity, stand: Vector3, target: Vector3, holdId: string, snap = false, ground = false): boolean {
   entities.set(e.id, e);
   loop ??= system.runInterval(tick, 1);
   e.setProperty("ai:building", true);
   hold(p, e, holdId);
-  const g: Goal = { pos: stand, facing: target, dim: p.dimension };
+  const g: Goal = { pos: stand, facing: target, dim: p.dimension, ground };
   goals.set(e.id, g);
-  if (snap) { e.teleport(stand, { dimension: g.dim, facingLocation: target }); return true; }
+  if (snap) { e.teleport(stand, { dimension: g.dim, rotation: turn(stand, target) }); return true; }
   return !stunned.has(e.id) && len(e.location, stand) <= ARRIVED;
 }
 

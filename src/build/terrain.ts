@@ -4,6 +4,9 @@ import type { BlockWrite } from "./blueprint";
 
 const solid = (b: Block) => !b.isAir && !b.isLiquid && !isSoftBlock(b.typeId);
 
+/** Would this block stop her body from standing here (solid, not water or a plant)? */
+export const blocksBody = (b: Block) => solid(b);
+
 const MAX_DOWN = 12;     // how far to scan for ground
 const MAX_FOUNDATION = 4; // deepest foundation column we are willing to fill
 
