@@ -89,7 +89,7 @@ function resumeTest(c: Ctx, done: Done) {
     ticks++; clip = clip || clipAt(c) || "";
     if (!origin) return;
     const wrong = wrongBlocks(c, origin);
-    if (stage === 0 && ticks > 260) { stage = 1; partial = total - wrong; cancelBuild(c.p, () => c.hooks.onEnd?.(c.p)); system.runTimeout(() => { c.p.runCommand("scriptevent ai:build resume"); stage = 2; }, 40); }
+    if (stage === 0 && total - wrong >= 8) { stage = 1; partial = total - wrong; cancelBuild(c.p, () => c.hooks.onEnd?.(c.p)); system.runTimeout(() => { c.p.runCommand("scriptevent ai:build resume"); stage = 2; }, 40); }
     if ((stage === 2 && wrong === 0) || ticks > 5000) {
       system.clearRun(h);
       const probs: string[] = [];
