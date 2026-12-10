@@ -25,5 +25,5 @@
 - 模型：Command Code Provider API（OpenAI 兼容），`https://api.commandcode.ai/provider/v1/chat/completions`，默认模型 `deepseek/deepseek-v4.1-flash`（环境变量 `CMD_MODEL` 可换）。
 - **key 只从环境变量 `CMD_API_KEY` 读**，不进行为包、不进仓库、不发给游戏。没设 key 时自动用 `rules.mjs` 关键词规则（同样的动作 JSON）。
 - 模型输出只当数据：`actions.mjs` 白名单校验并截断数值，再以玩家身份执行 `/scriptevent ai:xxx`。
-- 聊天里带“鲸鱼”才会回应（`BRIDGE_ALWAYS=1` 则所有聊天都回应）。
+- 默认所有聊天都交给她；模型判断不是对她说的就返回空不回应。`BRIDGE_WAKE=1` 改回只处理带“鲸鱼”的话。同一玩家调用模型间隔 ≥1.5 秒，忙时新话合并排队。
 - 单测：`node --test test/actions.test.mjs`。

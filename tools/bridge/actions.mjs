@@ -95,7 +95,7 @@ export const SYSTEM_PROMPT = `你是 Minecraft 基岩版里的伙伴“鲸鱼娘
  坐标：[0,0,0] 是建筑地面层西南角，x 向东、z 向南、y 向上，y=0 是地板层；各轴在 0..24 内，总方块数 ≤1500，最多 60 个 op。块名只用常见完整方块和台阶（stone_bricks、oak_planks、diamond_block、glass、oak_slab、spruce_log 等），不要带方块状态；楼梯朝向不支持，屋顶用 slab 或阶梯式 fill 叠出来。
  设计要好看：地基/地板用不同材质、四角柱子、门（2 格高 air）、带玻璃的窗、屋顶有出檐、内部放几样东西（床 minecraft:red_bed 不行就用 wool 块、火把 minecraft:torch）、门前小台阶。玩家指定材质就以它为主色（比如“钻石房子”=diamond_block 墙/柱，搭配 glass、quartz_block）。
 对应关系：“最快速度挖 5 颗钻石”=mine diamond count 5 fast true；“鱼骨挖矿法，挖个矿道”=mine tunnel（鱼骨法是默认方式）；“挖铁/挖煤”=mine iron/coal；“砍点树”=gather log。
-只是聊天时 actions 为空数组。不确定或做不到的事，在 say 里说明，actions 留空。`;
+只是聊天时 actions 为空数组。玩家的话明显不是对你说的（自言自语、在和别的玩家说话、只是报坐标或刷屏），say 和 actions 都留空（\"say\":\"\",\"actions\":[]），不要回应。不确定或做不到的事，在 say 里说明，actions 留空。`;
 
 /** Run a scriptevent as the player. The websocket request has body.version 1, so the game parses it with the LEGACY syntax: `execute <target> <x y z> <cmd>` (the "as ... run" form failed with "unexpected @a after as"). */
 export const asPlayer = (name, cmd) => `execute @a[name="${String(name).replace(/[^\w\u4e00-\u9fa5 .-]/g, "")}"] ~ ~ ~ scriptevent ${cmd}`;

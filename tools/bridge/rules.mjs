@@ -20,5 +20,5 @@ export function ruleReply(text) {
   if (/房子|房/.test(t)) return done("盖房子！", { action: "build", what: "house" });
   if (/等|待着|别动/.test(t)) return done("好，我在这等你", { action: "stay" });
   if (/跟|过来|来/.test(t)) return done("来啦～", { action: "follow" });
-  return done("嗯嗯，我在听～", { action: "emote", emote: "happy" });
+  return done("");   // nothing recognised: stay quiet
 }

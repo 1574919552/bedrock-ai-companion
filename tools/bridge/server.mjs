@@ -8,8 +8,10 @@ import { chat, hasKey, MODEL } from "./llm.mjs";
 
 const useLlm = hasKey() && process.env.BRIDGE_MODE !== "rules";
 const history = new Map();   // player -> last turns
-const WAKE = /鲸鱼|小鲸|^\s*[@＠]/;   // 只处理叫到她的话；BRIDGE_ALWAYS=1 时所有聊天都回应
-const always = process.env.BRIDGE_ALWAYS === "1";
+const WAKE = /鲸鱼|小鲸|^\s*[@＠]/;   // BRIDGE_WAKE=1：只处理叫到她的话；默认所有聊天都交给她（模型认为不是对她说的就返回空，不回应）
+const wakeOnly = process.env.BRIDGE_WAKE === "1";
+const MIN_GAP_MS = 1500;               // 同一个玩家两次调用模型的最短间隔，并且按顺序处理，不并发
+const queue = new Map();               // 玩家 -> { busy, last, waiting }
 
 async function think(sender, text) {
   if (!useLlm) return ruleReply(text);
@@ -34,7 +36,28 @@ const command = (ws, commandLine) => send(ws, {
 });
 const tell = (ws, text) => command(ws, `tellraw @a {"rawtext":[{"text":${JSON.stringify(text)}}]}`);
 
-async function handle(ws, sender, text) {
+/** 不值得问模型的聊天：太短、纯符号。排队：模型还在想时，新的话会合并成一条等着。 */
+function handle(ws, sender, text) {
+  const t = String(text).trim();
+  if (t.length < 2 || !/[\p{L}\p{N}]/u.test(t)) return;
+  const q = queue.get(sender) ?? { busy: false, last: 0, waiting: [] };
+  queue.set(sender, q);
+  q.waiting.push(t);
+  if (q.busy) return;
+  q.busy = true;
+  (async () => {
+    while (q.waiting.length) {
+      const wait = q.last + MIN_GAP_MS - Date.now();
+      if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+      const msg = q.waiting.splice(0).join("；");
+      q.last = Date.now();
+      try { await respond(ws, sender, msg); } catch (e) { console.log("[bridge] 处理出错：", String(e?.message ?? e)); }
+    }
+    q.busy = false;
+  })();
+}
+
+async function respond(ws, sender, text) {
   const { say, commands } = parseReply(await think(sender, text));
   if (say) tell(ws, `§b[鲸鱼娘] §f${say.replace(/[§\n]/g, " ")}`);
   const who = sender.replace(/[^\w\u4e00-\u9fa5 .-]/g, "");
@@ -44,7 +67,7 @@ async function handle(ws, sender, text) {
 wss.on("connection", (ws, req) => {
   console.log(`[bridge] 游戏已连接 (${req.socket.remoteAddress})`);
   send(ws, { header: { version: 1, requestId: randomUUID(), messagePurpose: "subscribe", messageType: "commandRequest" }, body: { eventName: "PlayerMessage" } });
-  tell(ws, `§a[bridge] 已连接（${useLlm ? "大模型" : "规则"}模式）。说话时带上“鲸鱼”，例如：鲸鱼，最快速度挖5颗钻石`);
+  tell(ws, `§a[bridge] 已连接（${useLlm ? "大模型" : "规则"}模式）。直接说话就行，例如：最快速度挖5颗钻石`);
   ws.on("message", (raw) => {
     let m;
     try { m = JSON.parse(raw.toString()); } catch { return console.log("[bridge] 非 JSON:", raw.toString().slice(0, 200)); }
@@ -57,7 +80,7 @@ wss.on("connection", (ws, req) => {
     const text = p.Message ?? p.message, sender = p.Sender ?? p.sender, type = p.MessageType ?? p.type;
     if (m.header?.eventName === "PlayerMessage" || b.eventName === "PlayerMessage") {
       console.log(`[bridge] 收到聊天  发送者=${sender}  类型=${type}  内容=${text}`);
-      if (type === "chat" && sender && sender !== "外部" && text && (always || WAKE.test(text))) handle(ws, sender, text);
+      if (type === "chat" && sender && sender !== "外部" && text && (!wakeOnly || WAKE.test(text))) handle(ws, sender, text);
     } else console.log("[bridge] 其他消息:", JSON.stringify(m).slice(0, 300));
   });
   ws.on("close", () => console.log("[bridge] 游戏已断开"));
