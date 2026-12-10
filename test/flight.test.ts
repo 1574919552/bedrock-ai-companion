@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { companionSpot, stepToward, updateHeading, yawOf } from "../src/companion/flight.ts";
+import { companionSpot, hoverSpot, stepToward, updateHeading, yawOf } from "../src/companion/flight.ts";
 
 test("spot is two blocks to the owner's right, same height", () => {
   const s = companionSpot({ x: 0, y: 80, z: 0 }, { x: 0, y: 0, z: -1 });   // facing north: right is east (+x)
@@ -27,4 +27,10 @@ test("heading ignores head turning while hovering and follows real movement", ()
   let h = h0;
   for (let i = 0; i < 30; i++) h = updateHeading(h, { x: 0.6, z: 0 }, { x: 0, z: -1 }); // flies east
   assert.ok(h.x > 0.95);
+});
+test("hover spot is straight ahead of the view, and facing back at the owner gives the opposite yaw", () => {
+  const h = hoverSpot({ x: 0, y: 80, z: 0 }, { x: 0, y: -0.3, z: -1 });
+  assert.ok(Math.abs(h.x) < 1e-9 && Math.abs(h.z + 3) < 1e-9 && h.y === 80);
+  const yaw = yawOf({ x: 0 - h.x, y: 0, z: 0 - h.z });            // she looks from the spot to the owner (+z)
+  assert.ok(Math.abs(yaw) < 1e-9);
 });

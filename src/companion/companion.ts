@@ -2,12 +2,12 @@ import { Entity, Player, Vector3, system, world } from "@minecraft/server";
 import { endWork, stun, workAt } from "./work";
 import { emote, poke, say, setSitting } from "./interact";
 import { FACES, type Emote } from "./emotes";
-import { companionSpot, stepToward, updateHeading, yawOf } from "./flight";
+import { companionSpot, hoverSpot, stepToward, updateHeading, yawOf } from "./flight";
 import { dbg, errStr, isDebug, setDebug } from "../util/debug";
 
 export const COMPANION_TYPE = "ai:whale";
 type Mode = "follow" | "stay";
-interface Companion { entity: Entity; mode: Mode; resume?: Mode; stayAt?: number; lastPos?: Vector3; stuck?: number; flying?: boolean; flyHeading?: { x: number; z: number }; flyAt?: Vector3; posePreview?: boolean }
+interface Companion { entity: Entity; mode: Mode; resume?: Mode; stayAt?: number; lastPos?: Vector3; stuck?: number; flying?: boolean; flyHeading?: { x: number; z: number }; flyAt?: Vector3; hoverTicks?: number; hoverAt?: Vector3; posePreview?: boolean }
 
 const TELEPORT_AT = 32; // too far / other dimension -> teleport next to the owner
 const TICK = 20;
@@ -221,14 +221,18 @@ export function registerCompanion() {
       try {
         if (c.posePreview) continue;                       // ai:pose is showing the flying pose on the ground
         if (c.flying !== fly) { c.entity.setProperty("ai:flying", fly); c.flying = fly; }
-        if (!fly || !owner) { c.flyHeading = undefined; c.flyAt = undefined; continue; }
+        if (!fly || !owner) { c.flyHeading = undefined; c.flyAt = undefined; c.hoverAt = undefined; c.hoverTicks = 0; continue; }
         const dir = owner.getViewDirection(), here = owner.location;
+        const moved = c.flyAt ? Math.hypot(here.x - c.flyAt.x, here.z - c.flyAt.z) : 0;
         c.flyHeading = updateHeading(c.flyHeading, c.flyAt ? { x: here.x - c.flyAt.x, z: here.z - c.flyAt.z } : { x: 0, z: 0 }, dir);
         c.flyAt = here;
+        if (moved >= 0.08) { c.hoverTicks = 0; c.hoverAt = undefined; } else c.hoverTicks = (c.hoverTicks ?? 0) + 1;
+        if ((c.hoverTicks ?? 0) >= 15 && !c.hoverAt) c.hoverAt = hoverSpot(here, dir);   // the owner has stopped: she settles in front of where they are looking (and stays there while they look around)
         const h = { x: c.flyHeading.x, y: 0, z: c.flyHeading.z };
-        const spot = companionSpot(here, h, 2.5, -1.5);   // to the right and a bit ahead: inside the field of view while flying forward
+        const spot = c.hoverAt ?? companionSpot(here, h, 2, -2.5);   // flying: to the right and well ahead, inside the field of view
         const next = stepToward(c.entity.location, spot);
-        c.entity.teleport(next, { dimension: owner.dimension, rotation: { x: 0, y: yawOf(h) } });
+        const face = c.hoverAt ? { x: here.x - next.x, y: 0, z: here.z - next.z } : h;   // at rest she faces the owner
+        c.entity.teleport(next, { dimension: owner.dimension, rotation: { x: 0, y: yawOf(face) } });
         c.entity.setProperty("ai:moving", false);
         c.lastPos = next;   // she is moving: not "stuck"
       } catch { /* chunk not loaded for a moment */ }

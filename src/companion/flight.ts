@@ -27,3 +27,9 @@ export function updateHeading(prev: { x: number; z: number } | undefined, moved:
   const m = norm(moved);
   return norm({ x: prev.x + (m.x - prev.x) * blend, z: prev.z + (m.z - prev.z) * blend });
 }
+
+/** Where she waits when the owner hovers: straight ahead of their view, `dist` blocks away (big on screen, not at the edge). */
+export function hoverSpot(owner: P3, view: P3, dist = 3): P3 {
+  const len = Math.hypot(view.x, view.z) || 1;
+  return { x: owner.x + (view.x / len) * dist, y: owner.y, z: owner.z + (view.z / len) * dist };
+}
