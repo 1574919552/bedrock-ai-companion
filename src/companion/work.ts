@@ -1,10 +1,8 @@
 import { Dimension, Entity, EntityComponentTypes, EquipmentSlot, ItemStack, Player, Vector3, system } from "@minecraft/server";
 import { dbg, errStr } from "../util/debug";
-import { walkY } from "../perception/grid";
+import { ARRIVED, SPEED, moveStep } from "./move";
 import { liveSrc } from "../perception/scan";
 
-const SPEED = 0.28;  // blocks per tick while walking to the next spot (~5.6 blocks/s)
-const ARRIVED = 0.4;
 
 interface Goal { pos: Vector3; facing: Vector3; dim: Dimension; lastFacing?: string; ground?: boolean }
 const goals = new Map<string, Goal>();   // entity id -> where she is walking to / standing while she works
@@ -32,15 +30,8 @@ function tick() {
     try {
       const cur = e.location, d = len(cur, g.pos);
       if (d > 24) { e.teleport(g.pos, { dimension: g.dim, rotation: turn(g.pos, g.facing) }); continue; }
-      if (d > ARRIVED) {
-        const f = SPEED / d, next = { x: cur.x + (g.pos.x - cur.x) * f, y: cur.y + (g.pos.y - cur.y) * f, z: cur.z + (g.pos.z - cur.z) * f };
-        const flat = Math.hypot(g.pos.x - cur.x, g.pos.z - cur.z);
-        if (g.ground && flat < ARRIVED) { // right above / below her spot (the stand was checked when it was chosen): just move vertically, whatever walkY says about the ground under her
-          next.y = cur.y + Math.max(-0.35, Math.min(0.35, g.pos.y - cur.y));
-        } else if (g.ground) { // follow the terrain instead of cutting through it: step up/down with the ground under her
-          const gy = walkY(liveSrc(g.dim), Math.floor(next.x), Math.floor(next.z), Math.round(cur.y));
-          if (gy !== null) next.y = cur.y + Math.max(-0.35, Math.min(0.35, gy - cur.y));
-        }
+      const next = moveStep(cur, g.pos, !!g.ground, liveSrc(g.dim));
+      if (next) {
         e.setProperty("ai:moving", true);
         e.teleport(next, { dimension: g.dim, rotation: turn(next, d > 1 ? g.pos : g.facing) }); // look where she walks, then at the work
         g.lastFacing = undefined;
