@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseReply, toCommand } from "../actions.mjs";
+import { asPlayer, parseReply, toCommand } from "../actions.mjs";
 import { ruleReply } from "../rules.mjs";
 
 test("mine diamond fast", () => assert.equal(toCommand({ action: "mine", ore: "diamond", count: 5, fast: true }), "ai:mine diamond 5 y=-58 fast"));
@@ -15,3 +15,5 @@ test("fenced json parsed, max 3 actions", () => {
 test("plain text is just speech", () => assert.deepEqual(parseReply("你好呀"), { say: "你好呀", commands: [] }));
 test("rules: fastest 5 diamonds", () => assert.deepEqual(parseReply(ruleReply("最快速度挖5颗钻石")).commands, ["ai:mine diamond 5 y=-58 fast"]));
 test("rules: fishbone tunnel", () => assert.deepEqual(parseReply(ruleReply("鱼骨挖矿法，挖个矿道")).commands, ["ai:mine tunnel"]));
+test("execute as uses a selector", () => assert.equal(asPlayer("STURO221B", "ai:follow"), 'execute as @a[name="STURO221B"] run scriptevent ai:follow'));
+test("selector name cannot break out", () => assert.equal(asPlayer('x"] run kill @a[', "ai:stay"), 'execute as @a[name="x run kill a"] run scriptevent ai:stay'));

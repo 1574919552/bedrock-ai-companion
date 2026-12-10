@@ -2,7 +2,7 @@
 // -> 模型输出 JSON（只当数据）-> actions.mjs 白名单校验 -> 以玩家身份执行 /scriptevent ai:xxx。没有 key 时用 rules.mjs 的关键词规则。
 import { WebSocketServer } from "ws";
 import { randomUUID } from "node:crypto";
-import { parseReply, SYSTEM_PROMPT } from "./actions.mjs";
+import { asPlayer, parseReply, SYSTEM_PROMPT } from "./actions.mjs";
 import { ruleReply } from "./rules.mjs";
 import { chat, hasKey, MODEL } from "./llm.mjs";
 
@@ -38,7 +38,7 @@ async function handle(ws, sender, text) {
   const { say, commands } = parseReply(await think(sender, text));
   if (say) tell(ws, `§b[鲸鱼娘] §f${say.replace(/[§\n]/g, " ")}`);
   const who = sender.replace(/[^\w\u4e00-\u9fa5 .-]/g, "");
-  for (const c of commands) { console.log(`[bridge] 执行：${c}`); command(ws, `execute as "${who}" run scriptevent ${c}`); }
+  for (const c of commands) { console.log(`[bridge] 执行：${c}`); command(ws, asPlayer(who, c)); }
 }
 
 wss.on("connection", (ws, req) => {

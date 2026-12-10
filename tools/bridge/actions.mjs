@@ -58,3 +58,6 @@ export const SYSTEM_PROMPT = `你是 Minecraft 基岩版里的伙伴“鲸鱼娘
 {"action":"mine","ore":"diamond|iron|coal|gold|redstone|lapis|copper|tunnel","count":1-64,"y":可省略,"len":4-64,"branch":2-32,"spacing":2-6,"fast":true|false}
 对应关系：“最快速度挖 5 颗钻石”=mine diamond count 5 fast true；“鱼骨挖矿法，挖个矿道”=mine tunnel（鱼骨法是默认方式）；“挖铁/挖煤”=mine iron/coal；“砍点树”=gather log。
 只是聊天时 actions 为空数组。不确定或做不到的事，在 say 里说明，actions 留空。`;
+
+/** Run a scriptevent as the player: Bedrock `execute as` takes a selector, not a quoted name. */
+export const asPlayer = (name, cmd) => `execute as @a[name="${String(name).replace(/[^\w\u4e00-\u9fa5 .-]/g, "")}"] run scriptevent ${cmd}`;
