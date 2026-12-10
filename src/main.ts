@@ -4,6 +4,7 @@ import { registerBuilder, type BuildHooks } from "./build/builder";
 import { groundY } from "./build/terrain";
 import { registerFollowSelfTest } from "./selftest/follow";
 import { registerBuildSelfTest } from "./selftest/build";
+import { registerPlanSelfTest } from "./selftest/plan";
 import { emote, say } from "./companion/interact";
 import { registerProtect } from "./gather/protect";
 import { registerSelfTest } from "./selftest/stairs";
@@ -34,6 +35,7 @@ system.run(() => {
   };
   registerBuilder(buildHooks);
   registerBuildSelfTest(buildHooks);
+  registerPlanSelfTest(buildHooks);
   registerFollowSelfTest();
   system.afterEvents.scriptEventReceive.subscribe((ev) => { if (ev.id === "ai:pose" && ev.sourceEntity instanceof Player) previewPose(ev.sourceEntity, ev.message.trim() === "fly"); });
   const banner = `§7[AI Companion] v${__VERSION__} (build ${__BUILD__})`;

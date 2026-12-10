@@ -65,7 +65,7 @@ function runOne(p: Player, hooks: BuildHooks, bx: number, bz: number, G: number,
     if (ticks > 4000) probs.push("timed out");
     finish(probs.length === 0, `${probs.join("; ") || "ok"} [${(ticks / 20).toFixed(0)}s, last pos ${last}]`);
   } };
-  if (!startBuild(p, SAMPLES.hut, wrapped)) { over = true; finish(false, "build refused (see the message above)"); }
+  if (!startBuild(p, SAMPLES.hut, wrapped, false, { here: true })) { over = true; finish(false, "build refused (see the message above)"); }
 }
 
 export function registerBuildSelfTest(hooks: BuildHooks) {

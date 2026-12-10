@@ -4,13 +4,14 @@ import { emote, poke, say, setSitting } from "./interact";
 import { FACES, type Emote } from "./emotes";
 import { companionSpot, hoverSpot, stepToward, updateHeading, yawOf } from "./flight";
 import { moveStep } from "./move";
-import { farthestClear, feetCell } from "../perception/grid";
+import { farthestClear, feetCell, type V3 } from "../perception/grid";
+import { findPath, smoothPath } from "../perception/path";
 import { liveSrc } from "../perception/scan";
 import { dbg, errStr, isDebug, setDebug } from "../util/debug";
 
 export const COMPANION_TYPE = "ai:whale";
 type Mode = "follow" | "stay";
-interface Companion { entity: Entity; mode: Mode; resume?: Mode; stayAt?: number; lastPos?: Vector3; stuck?: number; flying?: boolean; flyHeading?: { x: number; z: number }; flyAt?: Vector3; hoverTicks?: number; hoverAt?: Vector3; posePreview?: boolean; assist?: boolean }
+interface Companion { entity: Entity; mode: Mode; resume?: Mode; stayAt?: number; lastPos?: Vector3; stuck?: number; flying?: boolean; flyHeading?: { x: number; z: number }; flyAt?: Vector3; hoverTicks?: number; hoverAt?: Vector3; posePreview?: boolean; assist?: boolean; path?: V3[]; pathGoal?: V3; pathTick?: number }
 
 const TELEPORT_AT = 32; // too far / other dimension -> teleport next to the owner
 const TICK = 20;
@@ -196,7 +197,8 @@ export function registerCompanion() {
       if (!c.assist && still && d > ASSIST_FAR && !c.resume && !owner.isFlying && !owner.isGliding && owner.dimension.id === c.entity.dimension.id) {   // the vanilla follow gave up (a step, a low wall): walk her over the terrain ourselves, if there is a way
         const live = liveSrc(owner.dimension);
         const from = feetCell(live, here), reach = farthestClear(live, from, feetCell(live, owner.location), JUMP);
-        if (Math.hypot(reach.x - from.x, reach.z - from.z) >= 1.5) { c.assist = true; dbg(owner, "assisted follow on", "assist", 5); }
+        const ok = Math.hypot(reach.x - from.x, reach.z - from.z) >= 1.5 || findPath(live, from, feetCell(live, owner.location), { maxUp: JUMP }) !== null;
+        if (ok) { c.path = undefined; c.assist = true; dbg(owner, "assisted follow on", "assist", 5); }
       }
       const far = c.entity.dimension.id !== owner.dimension.id || d > TELEPORT_AT || c.stuck >= STUCK_SECONDS;
       if (!far) continue;
@@ -232,10 +234,20 @@ export function registerCompanion() {
       try {
         const here = c.entity.location, live = liveSrc(owner.dimension), goal = feetCell(live, owner.location);
         if (Math.hypot(goal.x + 0.5 - here.x, goal.z + 0.5 - here.z) < 3.2 || owner.isFlying || owner.isGliding) { c.assist = false; c.entity.setProperty("ai:moving", false); continue; }
-        // walk to the furthest point of the straight line to the owner that she can get to (the next obstacle may be beyond her jump: then she stops there and the stuck rule teleports her)
-        const reach = farthestClear(live, feetCell(live, here), goal, JUMP);
-        if (Math.hypot(reach.x - here.x, reach.z - here.z) < 0.5) { c.assist = false; c.entity.setProperty("ai:moving", false); continue; }
-        const to = { x: reach.x, y: reach.y, z: reach.z };
+        // straight line first; when it stops short of the owner (a wall in between) plan a way round with A* and follow its corners
+        const hc = feetCell(live, here), reach = farthestClear(live, hc, goal, JUMP);
+        let to: V3 = { x: reach.x, y: reach.y, z: reach.z };
+        if (Math.hypot(goal.x - reach.x, goal.z - reach.z) > 3.5) {
+          const now = system.currentTick;
+          if (!c.path || !c.pathGoal || now - (c.pathTick ?? 0) > 60 || Math.hypot(goal.x - c.pathGoal.x, goal.z - c.pathGoal.z) > 3) {
+            const p = findPath(live, hc, goal, { maxUp: JUMP });
+            c.path = p ? smoothPath(live, hc, p, JUMP) : undefined; c.pathGoal = goal; c.pathTick = now;
+            if (p) dbg(owner, `A* way round: ${c.path?.length} corners`, "path", 5);
+          }
+          while (c.path && c.path.length > 0 && Math.hypot(c.path[0].x + 0.5 - here.x, c.path[0].z + 0.5 - here.z) < 0.6 && Math.abs(c.path[0].y - here.y) < 1.2) c.path.shift();
+          if (c.path && c.path.length > 0) { const w = c.path[0]; to = { x: w.x + 0.5, y: w.y, z: w.z + 0.5 }; }
+        } else c.path = undefined;
+        if (Math.hypot(to.x - here.x, to.z - here.z) < 0.5 && Math.abs(to.y - here.y) < 0.5) { c.assist = false; c.path = undefined; c.entity.setProperty("ai:moving", false); continue; }
         const next = moveStep(here, to, true, live, JUMP);
         if (!next) { c.assist = false; continue; }
         c.entity.setProperty("ai:moving", true);

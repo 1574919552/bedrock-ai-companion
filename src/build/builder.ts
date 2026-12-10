@@ -6,6 +6,7 @@ import { Scaffold } from "./scaffold";
 import { countItems, isCreative, takeOne } from "./inventory";
 import { blocksBody, fitOrigin, foundation, groundY } from "./terrain";
 import { markBuilt } from "../gather/protect";
+import { pickSite, type Col } from "./site";
 import { hasWork, isLog, planGather, type GatherPlan } from "../gather/plan";
 
 const PER_TICK = 40;      // block writes per tick (undo only)
@@ -15,6 +16,7 @@ const UNDO_DEPTH = 3;
 interface Snap { x: number; y: number; z: number; perm: BlockPermutation }
 interface Job { dim: Dimension; handle: number; snaps: Snap[]; cleanup: () => void }
 
+const lastBuild = new Map<string, { input: unknown; origin: Vector3 }>();   // for ai:build resume (cancelled or stopped builds)
 const running = new Map<string, Job>();   // playerId -> active job
 const undoStack = new Map<string, Snap[][]>();
 
@@ -46,14 +48,38 @@ export interface BuildHooks {
   gather?: (p: Player, plan: GatherPlan, done: (ok: boolean) => void) => void;
 }
 
-export function startBuild(p: Player, input: unknown, hooks: BuildHooks = {}, gathered = false): boolean {
+export interface StartOpts { origin?: Vector3; here?: boolean }
+
+/** Column height + penalty for site picking: water 50, trunk 6; null when there is no ground. */
+function liveCol(dim: Dimension, refY: number): (x: number, z: number) => Col | null {
+  return (x, z) => {
+    for (let y = refY + 6; y > refY - 10; y--) {
+      const b = dim.getBlock({ x, y, z });
+      if (!b) return null;
+      if (b.isLiquid) return { y: y + 1, bad: 50 };
+      if (blocksBody(b)) return { y: y + 1, bad: isLog(b.typeId) ? 6 : 0 };
+    }
+    return null;
+  };
+}
+
+export function startBuild(p: Player, input: unknown, hooks: BuildHooks = {}, gathered = false, opts: StartOpts = {}): boolean {
   if (running.has(p.id)) { p.sendMessage("§cA build is already running (ai:cancel to stop)"); return false; }
   const r = validateBlueprint(input, (id) => BlockTypes.get(id) !== undefined);
   if (!r.ok) { p.sendMessage(`§cInvalid blueprint: ${r.error}`); return false; }
   const dim = p.dimension;
-  const fit = fitOrigin(dim, originFor(p));
-  if ("error" in fit) { p.sendMessage(`§cCannot build here: ${fit.error}`); return false; }
-  const origin = fit.origin;
+  let origin: Vector3;
+  if (opts.origin) origin = opts.origin;
+  else {
+    let want = originFor(p);
+    if (!opts.here) {   // bumpy ground, a pond or trees at the pointed spot: pick a flatter spot close by
+      const fp = boundsOf(r.writes), site = pickSite(liveCol(dim, want.y), { minX: fp.minX, maxX: fp.maxX, minZ: fp.minZ, maxZ: fp.maxZ }, { x: want.x, z: want.z });
+      if (site && site.moved > 0) { want = { x: site.x, y: want.y, z: site.z }; p.sendMessage(`§7Picked a flatter, drier spot ${site.moved} blocks away.`); }
+    }
+    const fit = fitOrigin(dim, want);
+    if ("error" in fit) { p.sendMessage(`§cCannot build here: ${fit.error}`); return false; }
+    origin = fit.origin;
+  }
   const all = [...foundation(dim, origin, r.writes), ...r.writes];
   const bounds = boundsOf(all);
   const writes = buildOrderBySide(all, bounds);
@@ -79,7 +105,7 @@ export function startBuild(p: Player, input: unknown, hooks: BuildHooks = {}, ga
         p.sendMessage(`§cMissing materials: ${describe(lack)}${hint}\n§7Put them in your inventory, or switch to creative.`); return false;
       }
       p.sendMessage(`§eMissing ${describe(lack)}; she goes to gather it first.`);
-      hooks.gather(p, plan, (ok) => { if (ok && p.isValid) startBuild(p, input, hooks, true); else if (p.isValid) p.sendMessage("§cGathering did not finish; build not started."); });
+      hooks.gather(p, plan, (ok) => { if (ok && p.isValid) startBuild(p, input, hooks, true, { origin }); else if (p.isValid) p.sendMessage("§cGathering did not finish; build not started."); });
       return true;
     }
   }
@@ -89,6 +115,7 @@ export function startBuild(p: Player, input: unknown, hooks: BuildHooks = {}, ga
   if (leaves.length > 0) p.sendMessage(`§7Cleared ${leaves.length} leaf blocks in the way.`);
   p.sendMessage(`§aBuilding ${name} (${writes.length} blocks${free ? ", creative: free" : ""})…`);
   hooks.onStart?.(p, origin);
+  lastBuild.set(p.id, { input, origin });
   const cleanup = () => scaffold.clear(); // cancel / leave: remove what is left at once (she cannot be hurt by the fall)
   const finishJob = (msg: string) => { cleanup(); finish(p, snaps); p.sendMessage(msg); hooks.onEnd?.(p); };
   const toWorld = (c: Cell, y: number): Vector3 => ({ x: origin.x + c.x + 0.5, y, z: origin.z + c.z + 0.5 });
@@ -122,9 +149,11 @@ export function startBuild(p: Player, input: unknown, hooks: BuildHooks = {}, ga
     };
     if (!w) {
       if (scaffold.standY() > scaffold.base) return climbDown({ x: scaffold.x, y: scaffold.base, z: scaffold.z }, ""); // climb down before finishing
-      system.clearRun(handle); return finishJob(`§aDone: ${name}. ai:undo to revert.`);
+      system.clearRun(handle); lastBuild.delete(p.id); return finishJob(`§aDone: ${name}. ai:undo to revert.`);
     }
     const at = { x: origin.x + w.x, y: origin.y + w.y, z: origin.z + w.z };
+    const there = dim.getBlock(at);
+    if (there && (w.block === AIR ? there.isAir : there.typeId === w.block)) { i++; return; }   // already there (resume): nothing to do
     const cell = resolve(standCell(bounds, w));
     if (!curCell || cell.x !== curCell.x || cell.z !== curCell.z) { // next side: climb down, walk around the corner(s), start a new column
       if (curCell && scaffold.standY() > scaffold.base) return climbDown(at, w.block); // climb down the old column first
@@ -189,7 +218,12 @@ export function registerBuilder(hooks: BuildHooks = {}) {
     if (!(p instanceof Player)) return;
     if (ev.id === "ai:build") {
       const msg = ev.message.trim();
-      if (msg.startsWith("{")) {
+      if (msg === "resume") {
+        const last = lastBuild.get(p.id);
+        if (!last) return void p.sendMessage("§eNothing to resume");
+        p.sendMessage("§7Resuming the last build where it stopped…");
+        startBuild(p, last.input, hooks, false, { origin: last.origin });
+      } else if (msg.startsWith("{")) {
         let json: unknown;
         try { json = JSON.parse(msg); } catch { return void p.sendMessage("§cInvalid JSON"); }
         startBuild(p, json, hooks);
@@ -205,6 +239,6 @@ export function registerBuilder(hooks: BuildHooks = {}) {
   world.afterEvents.playerLeave.subscribe((e) => {
     const job = running.get(e.playerId);
     if (job) { system.clearRun(job.handle); job.cleanup(); }
-    running.delete(e.playerId); undoStack.delete(e.playerId);
+    running.delete(e.playerId); undoStack.delete(e.playerId); lastBuild.delete(e.playerId);
   });
 }
